@@ -1,4 +1,4 @@
-# Loka Accounting — High-tech design
+# Sissi Accounting — High-tech design
 
 Figma: https://www.figma.com/design/mZdhKYAFgngzhMJCEojKKN
 
@@ -9,7 +9,7 @@ Team: Odhi Ahmad's Team. Created on 12 October 2026.
 - An editable desktop subscription dashboard draft was created in Figma, node `8:370`, using Inter and Simple Design System button/input instances, with local graphite/cyan color variables.
 - The Figma Starter MCP call limit prevented creating the landing, mobile, login, and action-dialog frames and prevented inspecting screenshots of the dashboard. The Figma deliverable is incomplete and visually unverified.
 - The local website implements the visual direction on the landing page, admin login, subscription dashboard, payment history, and subscription dialogs. Existing authentication and subscription API behavior is preserved.
-- These website changes have not been deployed. The existing production admin URL is https://loka-accounting-admin.vercel.app.
+- These website changes have not been deployed. The existing production admin URL is https://accounting.sissi.id/admin.
 
 ## Review locally
 

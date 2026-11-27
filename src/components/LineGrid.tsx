@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
+import { AccountSelect } from './AccountSelect'
 import { Icon } from './Icon'
 import { cx, MoneyInput } from './ui'
 import { formatMoney, lineTotal } from '../lib/money'
@@ -47,8 +48,11 @@ export function LineGrid({
   /** Hanya faktur pembelian: pilihan akun aset tetap per baris; null menyembunyikan kolom. */
   assetAccounts?: Array<{ value: string; label: string }> | null
 }) {
-  const [picker, setPicker] = useState('')
   const dragged = useRef<number | null>(null)
+  const itemOptions = useMemo(
+    () => items.map((item) => ({ value: item.value, code: item.code, name: item.label, label: `${item.code} · ${item.label}` })),
+    [items],
+  )
 
   function update(index: number, patch: Partial<DocumentLine>) {
     onChange(lines.map((line, position) => position === index ? { ...line, ...patch } : line))
@@ -58,7 +62,6 @@ export function LineGrid({
     const option = items.find((candidate) => candidate.value === itemId)
     if (!option) return
     onChange([...lines, { ...emptyLine(), item_id: option.value, description: option.label }])
-    setPicker('')
   }
 
   function keyboard(event: React.KeyboardEvent, index: number) {
@@ -87,13 +90,14 @@ export function LineGrid({
     <div className="line-grid">
       <div className="line-picker">
         <strong>Rincian Barang <b>*</b></strong>
-        <span className="line-picker-search">
-          <Icon name="search" />
-          <select value={picker} onChange={(event) => addFromItem(event.target.value)} aria-label="Cari atau pilih barang dan jasa">
-            <option value="">Cari/Pilih Barang &amp; Jasa…</option>
-            {items.map((item) => <option key={item.value} value={item.value}>{item.code} · {item.label}</option>)}
-          </select>
-        </span>
+        <AccountSelect
+          actionMode
+          className="ml-auto w-full max-w-md"
+          options={itemOptions}
+          placeholder="Cari/Pilih Barang & Jasa…"
+          ariaLabel="Cari atau pilih barang dan jasa"
+          onChange={addFromItem}
+        />
         <button type="button" onClick={() => onChange([...lines, emptyLine()])} title="Tambah baris kosong"><Icon name="plus" /> Baris</button>
       </div>
 
@@ -152,10 +156,15 @@ export function LineGrid({
                   )}
                   {assetAccounts && (
                     <td>
-                      <select value={line.asset_account_id ?? ''} onChange={(event) => update(index, { asset_account_id: event.target.value })} aria-label="Akun aset tetap">
-                        <option value="">— bukan aset —</option>
-                        {assetAccounts.map((account) => <option key={account.value} value={account.value}>{account.label}</option>)}
-                      </select>
+                      <AccountSelect
+                        value={line.asset_account_id ?? ''}
+                        onChange={(pickedId) => update(index, { asset_account_id: pickedId })}
+                        options={assetAccounts}
+                        emptyOptionLabel="— bukan aset —"
+                        placeholder="— bukan aset —"
+                        searchPlaceholder="Ketik kode atau nama akun aset…"
+                        ariaLabel="Akun aset tetap"
+                      />
                     </td>
                   )}
                   {showNote && <td><input value={line.note} onChange={(event) => update(index, { note: event.target.value })} onKeyDown={(event) => keyboard(event, index)} /></td>}

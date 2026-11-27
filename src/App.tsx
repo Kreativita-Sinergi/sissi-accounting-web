@@ -68,13 +68,13 @@ export default function App() {
   useEffect(() => { if (onboarding && !onboardingRouted.current && !onboarding.completed_at && !onboarding.dismissed_at) { onboardingRouted.current = true; open('settings.setup') } }, [onboarding, open])
   useEffect(() => {
     const openTab = (event: Event) => open((event as CustomEvent<PageKey>).detail)
-    window.addEventListener('loka:open-tab', openTab)
-    return () => window.removeEventListener('loka:open-tab', openTab)
+    window.addEventListener('sissi:open-tab', openTab)
+    return () => window.removeEventListener('sissi:open-tab', openTab)
   }, [open])
   useEffect(() => {
     const disconnect = () => setProfile(null)
-    window.addEventListener('loka:unauthorized', disconnect)
-    return () => window.removeEventListener('loka:unauthorized', disconnect)
+    window.addEventListener('sissi:unauthorized', disconnect)
+    return () => window.removeEventListener('sissi:unauthorized', disconnect)
   }, [])
 
   useEffect(() => {

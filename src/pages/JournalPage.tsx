@@ -5,8 +5,10 @@ import { useLedgerRefresh } from '../lib/refresh'
 import { decimal, formatDate, formatMoney } from '../lib/money'
 import { useTabHandle } from '../store/tabs'
 import { Badge, Button, PageHeader, MoneyInput } from '../components/ui'
+import { AccountSelect } from '../components/AccountSelect'
 import { ListView, type ListColumn } from '../components/ListView'
 import { ConfirmDialog, Modal, messageOf, useConfirm } from '../components/Modal'
+import { toAccountOptions } from '../lib/accounts'
 import { useWriteAccess } from '../lib/rbac'
 import { signedTotals } from '../lib/journal'
 import { CancelledJournalFilter, useShowCancelledJournals } from '../components/CancelledJournalFilter'
@@ -316,6 +318,10 @@ function JournalForm({ accounts, editing, onCancel, onSubmit }: {
   const [lines, setLines] = useState<JournalLineInput[]>(editing ? linesOf(editing) : [emptyLine(), emptyLine()])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const accountOptions = useMemo(
+    () => toAccountOptions(accounts.filter((account) => account.is_active), { separator: ' — ' }),
+    [accounts],
+  )
 
   useTabHandle(description !== '' || lines.some((line) => line.account_id !== ''), editing ? `Ubah ${editing.number}` : 'Jurnal baru')
 
@@ -362,7 +368,14 @@ function JournalForm({ accounts, editing, onCancel, onSubmit }: {
           {lines.map((line, index) => (
             <div className="journal-line" key={index}>
               <span className="line-number">{index + 1}</span>
-              <select value={line.account_id} onChange={(event) => updateLine(index, { account_id: event.target.value })}><option value="">Pilih akun</option>{accounts.filter((account) => account.is_active).map((account) => <option value={account.id} key={account.id}>{account.code} — {account.name}</option>)}</select>
+              <AccountSelect
+                value={line.account_id}
+                onChange={(pickedId) => updateLine(index, { account_id: pickedId })}
+                options={accountOptions}
+                placeholder="Pilih / ketik akun…"
+                searchPlaceholder="Ketik kode atau nama akun…"
+                ariaLabel={`Akun baris ${index + 1}`}
+              />
               <input value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} placeholder="Keterangan baris" />
               <MoneyInput aria-label={`Debit baris ${index + 1}`} value={line.debit} onChange={(value) => updateLine(index, { debit: value })} />
               <MoneyInput aria-label={`Kredit baris ${index + 1}`} value={line.credit} onChange={(value) => updateLine(index, { credit: value })} />

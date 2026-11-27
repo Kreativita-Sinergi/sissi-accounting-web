@@ -82,7 +82,7 @@ export function AccessPage({ embedded = false }: { embedded?: boolean }) {
     try {
       const saved = await saveAccessRule(next)
       setRules((current) => [...current.filter((rule) => !(rule.subject_type === saved.subject_type && rule.subject_id === saved.subject_id && rule.resource === resource)), saved])
-      window.dispatchEvent(new Event('loka:access-changed'))
+      window.dispatchEvent(new Event('sissi:access-changed'))
     } catch (caught) {
       setRules(previous)
       setError(messageOf(caught, 'Perubahan akses gagal disimpan.'))
@@ -103,7 +103,7 @@ export function AccessPage({ embedded = false }: { embedded?: boolean }) {
     } catch (caught) {
       setError(messageOf(caught, 'Sebagian izin belum tersimpan. Periksa pengaturan lalu coba lagi.'))
     } finally {
-      window.dispatchEvent(new Event('loka:access-changed'))
+      window.dispatchEvent(new Event('sissi:access-changed'))
       setBusy('')
     }
   }

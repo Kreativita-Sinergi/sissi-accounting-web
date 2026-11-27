@@ -51,8 +51,8 @@ export function AccessProvider({ profile, children }: { profile: IdentityProfile
 
   useEffect(() => {
     const refresh = () => { void myAccessRules().then((value) => { setRules(value?.rules ?? []); setRoleCode(value?.role_code ?? '') }) }
-    window.addEventListener('loka:access-changed', refresh)
-    return () => window.removeEventListener('loka:access-changed', refresh)
+    window.addEventListener('sissi:access-changed', refresh)
+    return () => window.removeEventListener('sissi:access-changed', refresh)
   }, [])
 
   const value = useMemo<Access>(() => {

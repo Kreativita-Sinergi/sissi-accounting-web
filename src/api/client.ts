@@ -19,7 +19,7 @@ api.interceptors.response.use(
     if (error?.response?.status === 401) {
       localStorage.removeItem('token')
       localStorage.removeItem('accounting_profile')
-      window.dispatchEvent(new Event('loka:unauthorized'))
+      window.dispatchEvent(new Event('sissi:unauthorized'))
     }
     return Promise.reject(error)
   },

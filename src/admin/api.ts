@@ -11,7 +11,7 @@ export interface SubscriptionList {
   items: SubscriptionRow[]; total: number; page: number; limit: number
   stats: { total: number; active: number; trial: number; expired: number; inactive: number }
 }
-const key = 'loka-accounting-admin-session'
+const key = 'sissi-accounting-admin-session'
 export function readAdminSession(): AdminSession | null {
   try {
     const session = JSON.parse(sessionStorage.getItem(key) || 'null') as AdminSession | null
@@ -31,7 +31,7 @@ client.interceptors.request.use(config => {
 client.interceptors.response.use(response => response, error => {
   if (error.response?.status === 401 && error.config?.url !== '/login') {
     saveAdminSession(null)
-    window.dispatchEvent(new Event('loka:admin-unauthorized'))
+    window.dispatchEvent(new Event('sissi:admin-unauthorized'))
   }
   return Promise.reject(error)
 })

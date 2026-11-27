@@ -1,8 +1,8 @@
-# Loka Accounting Admin
+# Sissi Accounting Admin
 
-Production frontend: https://loka-accounting-admin.vercel.app (Vercel project `kreativita/loka-accounting-admin`).
+Production frontend: https://accounting.sissi.id/admin (atau proyek Vercel admin terpisah `sissi-accounting-admin`).
 
-Deploy pertama menggunakan source di `/private/tmp/loka-accounting-admin-vercel`. Environment production `VITE_APP_MODE=admin` dan `VITE_ACCOUNTING_API_BASE_URL=https://api.lokatech.id/api/v1/accounting` sudah tersimpan di Vercel.
+Deploy pertama menggunakan source di `/private/tmp/sissi-accounting-admin-vercel`. Environment production `VITE_APP_MODE=admin` dan `VITE_ACCOUNTING_API_BASE_URL=https://api.lokatech.id/api/v1/accounting` sudah tersimpan di Vercel.
 
 Pemeriksaan setelah deploy: frontend HTTP 200; API admin login masih HTTP 503 (credential belum dikonfigurasi); preflight dari domain admin HTTP 403 (origin admin belum diizinkan). Login memerlukan konfigurasi backend di bawah.
 
@@ -18,7 +18,7 @@ Portal tersedia di `/admin` pada aplikasi ini. Untuk domain admin tersendiri, bu
 
 Konfigurasi rewrite SPA sudah tersedia di `vercel.json`. Jalankan deploy ulang setelah mengganti environment. Rujukan: https://vercel.com/docs/frameworks/frontend/vite dan https://vercel.com/docs/environment-variables/managing-environment-variables.
 
-## Backend (loka-accounting-service)
+## Backend (sissi-accounting-service)
 
 API admin ditambahkan di `internal/platform/admin`, terdaftar dari `cmd/api/main.go`. Backend tetap dijalankan pada server Go/PostgreSQL, sedangkan frontend di Vercel.
 

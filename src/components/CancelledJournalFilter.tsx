@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-const key = 'loka.ledger.showCancelled'
-const event = 'loka:ledger-visibility-changed'
+const key = 'sissi.ledger.showCancelled'
+const event = 'sissi:ledger-visibility-changed'
 let fallback = false
 
 function snapshot() {

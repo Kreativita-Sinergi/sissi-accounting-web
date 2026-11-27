@@ -12,7 +12,7 @@ const money = (value: number) => new Intl.NumberFormat('id-ID', { style: 'curren
 export default function AdminApp() {
   const [session, setSession] = useState(readAdminSession)
   const reduced = useReducedMotion()
-  useEffect(() => { document.body.classList.add('loka-admin-theme'); return () => document.body.classList.remove('loka-admin-theme') }, [])
+  useEffect(() => { document.body.classList.add('sissi-admin-theme'); return () => document.body.classList.remove('sissi-admin-theme') }, [])
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
@@ -37,9 +37,9 @@ export default function AdminApp() {
   function logout() { saveAdminSession(null); setSession(null); setData(null); setPassword(''); setTarget(null); setHistory(null); setNotice('') }
   useEffect(() => {
     const expired = () => { saveAdminSession(null); setSession(null); setData(null); setTarget(null); setHistory(null) }
-    window.addEventListener('loka:admin-unauthorized', expired)
+    window.addEventListener('sissi:admin-unauthorized', expired)
     const timer = session ? window.setTimeout(expired, Math.max(0, Date.parse(session.expires_at) - Date.now())) : undefined
-    return () => { window.removeEventListener('loka:admin-unauthorized', expired); window.clearTimeout(timer) }
+    return () => { window.removeEventListener('sissi:admin-unauthorized', expired); window.clearTimeout(timer) }
   }, [session])
   useEffect(() => {
     if (!session) return

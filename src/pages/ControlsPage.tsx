@@ -589,7 +589,7 @@ export function ControlsPage({ profile, onNotice }: { profile: IdentityProfile; 
         )}
       >
         <label>Nama<input name="name" defaultValue={editingWebhook?.name} required /></label>
-        <label>HTTPS endpoint<input type="url" name="endpoint_url" placeholder="https://erp.example.com/hooks/loka" defaultValue={editingWebhook?.endpoint_url} required /></label>
+        <label>HTTPS endpoint<input type="url" name="endpoint_url" placeholder="https://erp.example.com/hooks/sissi" defaultValue={editingWebhook?.endpoint_url} required /></label>
         <label>Event<input name="events" defaultValue={editingWebhook?.subscribed_events.join(',') ?? 'document.created,journal.posted'} required /><small>Pisahkan dengan koma.</small></label>
       </FormModal>
 

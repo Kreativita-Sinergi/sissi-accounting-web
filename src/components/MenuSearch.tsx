@@ -54,7 +54,7 @@ function highlight(label: string, terms: string[]) {
   return parts.map((part, index) => part.hit ? <mark key={index}>{part.text}</mark> : <span key={index}>{part.text}</span>)
 }
 
-const RECENT_KEY = 'loka.menu.recent'
+const RECENT_KEY = 'sissi.menu.recent'
 
 function readRecent(): PageKey[] {
   try { const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'); return Array.isArray(raw) ? raw.filter((k) => typeof k === 'string').slice(0, 6) : [] } catch { return [] }

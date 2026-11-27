@@ -1,8 +1,10 @@
 import { MoneyInput } from '../components/ui'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { AccountSelect } from '../components/AccountSelect'
 import { ActionRail, DocumentShell, IconTabs, LookupField, type IconTab } from '../components/FormShell'
 import { messageOf } from '../components/Modal'
 import { Icon } from '../components/Icon'
+import { toAccountOptions } from '../lib/accounts'
 import { decimal, formatMoney, fromMinor } from '../lib/money'
 import { useTabHandle } from '../store/tabs'
 import type { Account, Contact } from '../types/accounting'
@@ -57,8 +59,26 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
 
   const isTransfer = kind === 'TRANSFER'
   const total = isTransfer ? decimal(amount) : lines.reduce((sum, line) => sum + decimal(line.amount), 0)
-  const counterAccounts = accounts.filter((account) => account.id !== accountId)
-  const expenseAccounts = accounts.filter((account) => ['EXPENSE', 'OTHER_EXPENSE', 'COGS'].includes(account.type))
+  const selectedCashAccount = useMemo(
+    () => cashAccounts.find((account) => account.id === accountId) ?? accounts.find((account) => account.id === accountId),
+    [accounts, accountId, cashAccounts],
+  )
+  const cashAccountOptions = useMemo(() => toAccountOptions(cashAccounts), [cashAccounts])
+  const destinationAccountOptions = useMemo(
+    () => toAccountOptions(cashAccounts, { disabledId: accountId, disabledBadge: 'Rekening asal' }),
+    [accountId, cashAccounts],
+  )
+  const lineAccountOptions = useMemo(
+    () => toAccountOptions(accounts, {
+      disabledId: accountId,
+      disabledBadge: kind === 'RECEIPT' ? 'Akun Kas/Bank (Debit otomatis)' : 'Akun Kas/Bank (Kredit otomatis)',
+    }),
+    [accounts, accountId, kind],
+  )
+  const expenseAccountOptions = useMemo(
+    () => toAccountOptions(accounts.filter((account) => ['EXPENSE', 'OTHER_EXPENSE', 'COGS'].includes(account.type))),
+    [accounts],
+  )
 
   function touch<T>(setter: (value: T) => void) {
     return (value: T) => { setDirty(true); setter(value) }
@@ -142,22 +162,32 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
 
       <div className="doc-header">
         <div className="doc-header-row">
-          <label className="doc-field">{isTransfer ? 'Dari rekening' : 'Akun Kas/Bank'} <b>*</b>
-            <select value={accountId} onChange={(event) => touch(setAccountId)(event.target.value)}>
-              <option value="">Pilih akun kas/bank</option>
-              {cashAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
-            </select>
-          </label>
+          <div className="doc-field">
+            <span className="lookup-label">{isTransfer ? 'Dari rekening' : 'Akun Kas/Bank'} <b>*</b></span>
+            <AccountSelect
+              value={accountId}
+              onChange={touch(setAccountId)}
+              options={cashAccountOptions}
+              placeholder="Pilih akun kas/bank"
+              searchPlaceholder="Ketik kode atau nama akun kas/bank…"
+              ariaLabel={isTransfer ? 'Dari rekening' : 'Akun Kas/Bank'}
+            />
+          </div>
           <label className="doc-field">Tanggal <b>*</b><input type="date" value={transactionDate} onChange={(event) => touch(setTransactionDate)(event.target.value)} /></label>
         </div>
         <div className="doc-header-row">
           {isTransfer ? (
-            <label className="doc-field">Ke rekening <b>*</b>
-              <select value={destinationId} onChange={(event) => touch(setDestinationId)(event.target.value)}>
-                <option value="">Pilih rekening tujuan</option>
-                {cashAccounts.filter((account) => account.id !== accountId).map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
-              </select>
-            </label>
+            <div className="doc-field">
+              <span className="lookup-label">Ke rekening <b>*</b></span>
+              <AccountSelect
+                value={destinationId}
+                onChange={touch(setDestinationId)}
+                options={destinationAccountOptions}
+                placeholder="Pilih rekening tujuan"
+                searchPlaceholder="Ketik kode atau nama rekening tujuan…"
+                ariaLabel="Ke rekening"
+              />
+            </div>
           ) : (
             <LookupField
               label={kind === 'RECEIPT' ? 'Diterima dari' : 'Dibayar kepada'}
@@ -184,12 +214,17 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
               <label className="doc-field">Nilai transfer <b>*</b><MoneyInput value={amount} onChange={touch(setAmount)} /></label>
               <label className="doc-field">Biaya transfer<MoneyInput value={fee} onChange={touch(setFee)} /></label>
               {decimal(fee) > 0 && (
-                <label className="doc-field">Akun biaya <b>*</b>
-                  <select value={feeAccountId} onChange={(event) => touch(setFeeAccountId)(event.target.value)}>
-                    <option value="">Pilih akun beban</option>
-                    {expenseAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
-                  </select>
-                </label>
+                <div className="doc-field">
+                  <span className="lookup-label">Akun biaya <b>*</b></span>
+                  <AccountSelect
+                    value={feeAccountId}
+                    onChange={touch(setFeeAccountId)}
+                    options={expenseAccountOptions}
+                    placeholder="Pilih akun beban"
+                    searchPlaceholder="Ketik kode atau nama akun beban…"
+                    ariaLabel="Akun biaya"
+                  />
+                </div>
               )}
               <p className="modal-note sm:col-span-2">
                 Rekening asal dikredit sebesar nilai transfer ditambah biaya, rekening tujuan didebit sebesar nilai transfer,
@@ -199,11 +234,22 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
           ) : (
             <div className="line-grid">
               <div className="line-picker">
-                <Icon name="search" />
-                <select value="" onChange={(event) => { if (event.target.value) { setDirty(true); setLines((current) => [...current, { ...emptyLine(), account_id: event.target.value }]) } }}>
-                  <option value="">Cari/Pilih akun lawan…</option>
-                  {counterAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
-                </select>
+                <AccountSelect
+                  actionMode
+                  className="max-w-md flex-1"
+                  options={lineAccountOptions}
+                  placeholder="Ketik kode/nama akun lawan untuk tambah baris…"
+                  ariaLabel="Cari atau pilih akun lawan"
+                  onChange={(pickedId) => {
+                    if (!pickedId) return
+                    setDirty(true)
+                    setLines((current) => (
+                      current.length === 1 && !current[0].account_id && !current[0].description && decimal(current[0].amount) === 0
+                        ? [{ ...current[0], account_id: pickedId }]
+                        : [...current, { ...emptyLine(), account_id: pickedId }]
+                    ))
+                  }}
+                />
                 <button type="button" onClick={() => { setDirty(true); setLines((current) => [...current, emptyLine()]) }}><Icon name="plus" /> Baris</button>
                 <strong>Rincian <b>*</b></strong>
               </div>
@@ -218,13 +264,36 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
                     </tr>
                   </thead>
                   <tbody>
+                    {selectedCashAccount && (
+                      <tr className="cash-auto-journal-row">
+                        <td>
+                          <div className="cash-auto-journal-account">
+                            <strong>{selectedCashAccount.code} · {selectedCashAccount.name}</strong>
+                            <span className="cash-auto-journal-pill">
+                              {kind === 'RECEIPT' ? 'Debit otomatis' : 'Kredit otomatis'}
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="cash-auto-journal-desc">
+                            {kind === 'RECEIPT' ? 'Akun penerima kas/bank (mengikuti pilihan di atas)' : 'Akun pengeluar kas/bank (mengikuti pilihan di atas)'}
+                          </span>
+                        </td>
+                        <td className="number mono font-semibold">Rp {formatMoney(total, scale)}</td>
+                        <td />
+                      </tr>
+                    )}
                     {lines.map((line, index) => (
                       <tr key={line.id}>
                         <td>
-                          <select value={line.account_id} onChange={(event) => updateLine(index, { account_id: event.target.value })}>
-                            <option value="">Pilih akun</option>
-                            {counterAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}
-                          </select>
+                          <AccountSelect
+                            value={line.account_id}
+                            onChange={(pickedId) => updateLine(index, { account_id: pickedId })}
+                            options={lineAccountOptions}
+                            placeholder="Pilih / ketik akun…"
+                            searchPlaceholder="Ketik kode atau nama akun…"
+                            ariaLabel={`Akun baris ${index + 1}`}
+                          />
                         </td>
                         <td><input value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} placeholder="Keterangan baris" /></td>
                         <td><MoneyInput className="number" value={line.amount} onChange={(value) => updateLine(index, { amount: value })} /></td>
@@ -238,7 +307,16 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
                   </tbody>
                 </table>
               </div>
-              <p className="line-hint">Akun kas/bank di atas menjadi lawan otomatis dari seluruh baris ini.</p>
+              <p className="line-hint">
+                {selectedCashAccount ? (
+                  <>
+                    Jurnal otomatis: <strong>{kind === 'RECEIPT' ? 'Debit' : 'Kredit'} {selectedCashAccount.code} · {selectedCashAccount.name}</strong> sebesar{' '}
+                    <strong>Rp {formatMoney(total, scale)}</strong> sebagai lawan dari rincian akun <strong>{kind === 'RECEIPT' ? 'Kredit' : 'Debit'}</strong> di atas.
+                  </>
+                ) : (
+                  'Pilih Akun Kas/Bank di bagian atas; akun tersebut akan dijurnal otomatis sebagai lawan seluruh rincian ini.'
+                )}
+              </p>
             </div>
           ))}
           {panel === 'info' && (

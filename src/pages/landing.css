@@ -74,6 +74,15 @@
 .sissi-landing .velocity-strip.is-static .velocity-group[aria-hidden]{display:none}
 .sissi-landing .velocity-strip.is-static .velocity-track{width:auto;justify-content:center}
 .sissi-landing .velocity-strip.is-static .velocity-group{justify-content:center;flex-wrap:wrap;gap:12px}
+.sissi-landing .landing-partners{border-bottom:1px solid var(--line);background:var(--paper)}
+.sissi-landing .landing-partners-inner{width:min(var(--width),calc(100% - var(--gutter)*2));margin-inline:auto;padding-block:44px;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:48px}
+.sissi-landing .landing-partners-copy .landing-kicker{margin-bottom:10px}
+.sissi-landing .landing-partners-copy>p:last-child{max-width:480px;color:var(--muted);font-size:15px;line-height:1.75}
+.sissi-landing .landing-partner-showcase{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:16px}
+.sissi-landing .landing-partner-card{display:inline-flex;align-items:center;justify-content:center;padding:22px 32px;border:1px solid var(--line);border-radius:var(--radius);background:var(--sand);transition:border-color .2s,transform .2s}
+.sissi-landing .landing-partner-card:hover{border-color:#f1702c55}
+.sissi-landing .landing-partner-card img{display:block;width:min(264px,100%);height:auto;object-fit:contain}
+@media(max-width:700px){.sissi-landing .landing-partners-inner{grid-template-columns:1fr;gap:24px;padding-block:36px}.sissi-landing .landing-partner-showcase{justify-content:flex-start}.sissi-landing .landing-partner-card{width:100%;padding:20px 24px}}
 .sissi-landing .landing-section-heading{display:grid;grid-template-columns:1.1fr 1fr;align-items:end;gap:72px;margin-bottom:44px}
 .sissi-landing .landing-section-heading>p{max-width:440px;color:var(--muted);font-size:17px;line-height:1.85}
 .sissi-landing .landing-feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}

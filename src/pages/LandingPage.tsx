@@ -162,6 +162,20 @@ export function LandingPage({ onLogin, onRegister, onSubscribe }: LandingPagePro
 
     <VelocityStrip velocity={speed} />
 
+    <section className="landing-partners" aria-label="Mitra dan pengguna">
+      <Reveal className="landing-partners-inner">
+        <div className="landing-partners-copy">
+          <p className="landing-kicker"><span /> DIPERCAYA PRAKTISI &amp; USAHA</p>
+          <p>Dipakai untuk pencatatan transaksi harian hingga penyusunan laporan keuangan bersama konsultan akuntansi dan jasa keuangan.</p>
+        </div>
+        <div className="landing-partner-showcase">
+          <figure className="landing-partner-card">
+            <img src="/brand/zirman-logo.png" alt="Zirman — Akuntan & Jasa Keuangan" width="264" height="78" loading="lazy" />
+          </figure>
+        </div>
+      </Reveal>
+    </section>
+
     <section className="landing-section" id="features">
       <Reveal className="landing-section-heading"><div><p className="landing-kicker"><span /> 01 / FITUR UTAMA</p><h2>Satu sistem.<br />Pembukuan menyeluruh.</h2></div><p>Catat sekali. Transaksi, persediaan, dan laporan memakai data yang sama, tanpa memindahkan angka berulang kali.</p></Reveal>
       <div className="landing-feature-grid">{featureGroups.map((feature, index) => <Reveal className="feature-reveal" delay={(index % 3) * 0.06} key={feature.number}><motion.article whileHover={reduced ? undefined : { y: -3 }} transition={{ type: 'spring', stiffness: 320, damping: 28 }}><div className="feature-card-top"><span className="feature-icon"><Icon name={feature.icon} /></span><span className="feature-number">/{feature.number}</span></div><small>{feature.eyebrow}</small><h3>{feature.title}</h3><p>{feature.description}</p><ul>{feature.items.map(item => <li key={item}><Icon name="check" /><span>{item}</span></li>)}</ul></motion.article></Reveal>)}</div>

@@ -98,7 +98,7 @@ function documentName(type: string): string {
 
 const closedStatus = new Set(['COMPLETED', 'CANCELLED', 'CLOSED', 'PAID'])
 
-const READ_KEY = 'loka.notifications.read'
+const READ_KEY = 'sissi.notifications.read'
 /** Tanda baca dibatasi agar penyimpanan tidak tumbuh tanpa henti. */
 const READ_LIMIT = 500
 

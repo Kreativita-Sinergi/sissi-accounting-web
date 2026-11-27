@@ -69,7 +69,7 @@ export function CompanyInfoPage({ profile, onNotice }: { profile: IdentityProfil
       ])
       setCompany(savedCompany)
       setLocalization(savedLocalization)
-      window.dispatchEvent(new Event('loka:company-changed'))
+      window.dispatchEvent(new Event('sissi:company-changed'))
       onNotice('Informasi perusahaan berhasil diperbarui.')
     } catch (caught) {
       setError(messageOf(caught, 'Informasi perusahaan gagal disimpan.'))

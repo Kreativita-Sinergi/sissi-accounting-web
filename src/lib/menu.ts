@@ -246,5 +246,5 @@ export function isKnownTile(key: string): boolean {
 
 /** Meminta shell membuka tab lain dari dalam halaman (mis. toolbar impor). */
 export function requestTab(key: PageKey) {
-  window.dispatchEvent(new CustomEvent('loka:open-tab', { detail: key }))
+  window.dispatchEvent(new CustomEvent('sissi:open-tab', { detail: key }))
 }

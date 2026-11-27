@@ -5,6 +5,7 @@ import { Badge, PageHeader } from '../components/ui'
 import { ListView, type ListColumn } from '../components/ListView'
 import { ConfirmDialog, Modal, messageOf, useConfirm } from '../components/Modal'
 import { CashForm } from './CashForm'
+import { isCashOrBankAccount } from '../lib/accounts'
 import { useServerList } from '../lib/serverList'
 import { usePersisted } from '../lib/persist'
 import { formatDate, formatMinor } from '../lib/money'
@@ -57,10 +58,9 @@ export function CashBankPage({ kind, scale, accounts, onNotice }: {
     })
   }, [])
 
-  // Akun kas/bank adalah akun aset yang terdaftar pada register bank, ditambah
-  // akun bertanda sistem CASH/BANK agar perusahaan baru langsung bisa mencatat.
-  const cashAccounts = accounts.filter((account) => account.type === 'ASSET' && account.is_active
-    && (bankAccounts.some((bank) => bank.account_id === account.id) || account.system_key === 'CASH' || account.system_key === 'BANK'))
+  // Akun kas/bank mencakup akun sistem CASH/BANK, rekening pada register bank,
+  // akun berkategori arus kas CASH, serta sub-akun/akun bernama Kas atau Bank.
+  const cashAccounts = accounts.filter((account) => isCashOrBankAccount(account, accounts, bankAccounts))
 
   const accountLabel = (id: string | null) => {
     const account = accounts.find((item) => item.id === id)
@@ -217,6 +217,70 @@ function CashDetail({ transaction, scale, accountLabel, onClose }: {
   if (!transaction) return null
   const lines = full?.lines ?? []
 
+  type JournalPreviewRow = { key: string; account: string; description: string; debitMinor: number; creditMinor: number }
+  const journalRows: JournalPreviewRow[] = []
+  if (transaction.kind === 'TRANSFER') {
+    journalRows.push({
+      key: 'transfer-in',
+      account: accountLabel(transaction.destination_account_id),
+      description: transaction.memo || 'Transfer masuk',
+      debitMinor: transaction.total_minor,
+      creditMinor: 0,
+    })
+    if (transaction.fee_minor > 0) {
+      journalRows.push({
+        key: 'transfer-fee',
+        account: accountLabel(transaction.fee_account_id ?? null),
+        description: 'Biaya transfer',
+        debitMinor: transaction.fee_minor,
+        creditMinor: 0,
+      })
+    }
+    journalRows.push({
+      key: 'transfer-out',
+      account: accountLabel(transaction.account_id),
+      description: transaction.memo || 'Transfer keluar',
+      debitMinor: 0,
+      creditMinor: transaction.total_minor + transaction.fee_minor,
+    })
+  } else if (transaction.kind === 'RECEIPT') {
+    journalRows.push({
+      key: 'cash-debit',
+      account: accountLabel(transaction.account_id),
+      description: transaction.memo || 'Penerimaan kas',
+      debitMinor: transaction.total_minor,
+      creditMinor: 0,
+    })
+    for (const line of lines) {
+      journalRows.push({
+        key: line.id,
+        account: accountLabel(line.account_id),
+        description: line.description,
+        debitMinor: 0,
+        creditMinor: line.amount_minor,
+      })
+    }
+  } else {
+    for (const line of lines) {
+      journalRows.push({
+        key: line.id,
+        account: accountLabel(line.account_id),
+        description: line.description,
+        debitMinor: line.amount_minor,
+        creditMinor: 0,
+      })
+    }
+    journalRows.push({
+      key: 'cash-credit',
+      account: accountLabel(transaction.account_id),
+      description: transaction.memo || 'Pengeluaran kas',
+      debitMinor: 0,
+      creditMinor: transaction.total_minor,
+    })
+  }
+  const totalDebitMinor = journalRows.reduce((sum, row) => sum + row.debitMinor, 0)
+  const totalCreditMinor = journalRows.reduce((sum, row) => sum + row.creditMinor, 0)
+
   return (
     <Modal
       open
@@ -233,20 +297,28 @@ function CashDetail({ transaction, scale, accountLabel, onClose }: {
         {transaction.fee_minor > 0 && <div><span className="lookup-label">Biaya</span><strong className="block text-[13px] mono">{formatMinor(transaction.fee_minor, scale)}</strong></div>}
       </div>
       {transaction.memo && <p className="modal-note mb-4">{transaction.memo}</p>}
-      {lines.length > 0 && (
+      {journalRows.length > 0 && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>#</th><th>Akun</th><th>Keterangan</th><th className="number">Jumlah</th></tr></thead>
+            <thead><tr><th>#</th><th>Akun</th><th>Keterangan</th><th className="number">Debit</th><th className="number">Kredit</th></tr></thead>
             <tbody>
-              {lines.map((line) => (
-                <tr key={line.id}>
-                  <td>{line.sequence}</td>
-                  <td>{accountLabel(line.account_id)}</td>
-                  <td>{line.description}</td>
-                  <td className="number mono">{formatMinor(line.amount_minor, scale)}</td>
+              {journalRows.map((row, index) => (
+                <tr key={row.key}>
+                  <td>{index + 1}</td>
+                  <td>{row.account}</td>
+                  <td>{row.description}</td>
+                  <td className="number mono">{formatMinor(row.debitMinor, scale)}</td>
+                  <td className="number mono">{formatMinor(row.creditMinor, scale)}</td>
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr>
+                <th colSpan={3}>Total Jurnal</th>
+                <th className="number mono">{formatMinor(totalDebitMinor, scale)}</th>
+                <th className="number mono">{formatMinor(totalCreditMinor, scale)}</th>
+              </tr>
+            </tfoot>
           </table>
         </div>
       )}

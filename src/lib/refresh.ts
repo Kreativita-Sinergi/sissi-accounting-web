@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-const EVENT = 'loka:ledger-changed'
+const EVENT = 'sissi:ledger-changed'
 
 /**
  * Bus perubahan buku besar. Setiap operasi yang memposting jurnal — kas

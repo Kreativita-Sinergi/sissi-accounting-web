@@ -84,8 +84,8 @@ export function OverviewPage({
 
   useEffect(() => { void loadSnapshot() }, [loadSnapshot])
   useEffect(() => {
-    window.addEventListener('loka:company-changed', loadSnapshot)
-    return () => window.removeEventListener('loka:company-changed', loadSnapshot)
+    window.addEventListener('sissi:company-changed', loadSnapshot)
+    return () => window.removeEventListener('sissi:company-changed', loadSnapshot)
   }, [loadSnapshot])
 
   const company = snapshot?.company ?? null
