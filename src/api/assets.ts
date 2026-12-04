@@ -1,7 +1,7 @@
 import { api } from './client'
 import { notifyLedgerChanged } from '../lib/refresh'
 import type { ApiEnvelope } from '../types/accounting'
-import type { AssetDisposal, AssetRevaluation, FixedAsset, FixedAssetInvoiceSource, FixedAssetJournalSource } from '../types/reports'
+import type { AssetDisposal, AssetEstimateChange, AssetRevaluation, FixedAsset, FixedAssetInvoiceSource, FixedAssetJournalSource } from '../types/reports'
 
 const data = async <T>(request: Promise<{ data: ApiEnvelope<T> }>) => (await request).data.data
 
@@ -27,6 +27,10 @@ export const createFixedAsset = (input: FixedAssetInput) => posted<FixedAsset>(a
 export const depreciateAsset = (id: string, periodDate: string) => posted(api.post(`/fixed-assets/${id}/depreciations`, { period_date: periodDate }))
 export const revalueAsset = (id: string, input: Record<string, unknown>) => posted<AssetRevaluation>(api.post(`/fixed-assets/${id}/revaluations`, input))
 export const listRevaluations = (id: string) => data<AssetRevaluation[]>(api.get(`/fixed-assets/${id}/revaluations`))
+/** Revisi estimasi tidak memposting jurnal; penyusutan berikutnya memakai estimasi baru. */
+export type AssetEstimateInput = { useful_life_months: number; residual_amount: string; depreciation_method: string; note: string }
+export const changeAssetEstimate = (id: string, input: AssetEstimateInput) => data<AssetEstimateChange>(api.post(`/fixed-assets/${id}/estimate-changes`, input))
+export const listAssetEstimateChanges = (id: string) => data<AssetEstimateChange[]>(api.get(`/fixed-assets/${id}/estimate-changes`))
 export const disposeAsset = (id: string, input: Record<string, unknown>) => posted<AssetDisposal>(api.post(`/fixed-assets/${id}/disposal`, input))
 export const listDisposals = () => data<AssetDisposal[]>(api.get('/asset-disposals'))
 

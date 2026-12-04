@@ -86,6 +86,9 @@ export type FixedAssetRegisterRow = {
   residual: string
   carrying_adjustment: string
   useful_life_months: number
+  /** Bulan yang sudah disusutkan; umur baru harus lebih besar dari ini. */
+  depreciated_periods: number
+  remaining_life_months: number
   depreciation_method: string
   status: string
   accumulated_depreciation: string
@@ -217,6 +220,23 @@ export type FixedAsset = {
   asset_account_id: string
   accumulated_depreciation_account_id: string
   depreciation_expense_account_id: string
+}
+
+/** Revisi estimasi umur manfaat, nilai residu, atau metode; berlaku prospektif. */
+export type AssetEstimateChange = {
+  id: string
+  fixed_asset_id: string
+  effective_date: string
+  previous_useful_life_months: number
+  new_useful_life_months: number
+  previous_residual_minor: number
+  new_residual_minor: number
+  previous_depreciation_method: string
+  new_depreciation_method: string
+  accumulated_minor: number
+  depreciated_periods: number
+  note: string | null
+  created_at: string
 }
 
 export type AssetRevaluation = {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createFixedAsset, depreciateAsset, disposeAsset, listAssetInvoiceSources, listAssetJournalSources, listDisposals, listFixedAssets, registerAssetFromInvoice, registerAssetFromJournal, revalueAsset, type AssetCardInput } from '../api/assets'
+import { changeAssetEstimate, createFixedAsset, depreciateAsset, disposeAsset, listAssetInvoiceSources, listAssetJournalSources, listDisposals, listFixedAssets, registerAssetFromInvoice, registerAssetFromJournal, revalueAsset, type AssetCardInput } from '../api/assets'
 import { getFixedAssetRegister } from '../api/analytics'
 import type { Account } from '../types/accounting'
 import type { AssetDisposal, FixedAsset, FixedAssetInvoiceSource, FixedAssetJournalSource, FixedAssetRegisterReport, FixedAssetSourceKind } from '../types/reports'
@@ -15,6 +15,7 @@ type RegisterRow = FixedAssetRegisterReport['rows'][number]
 /** Kartu yang dibuat dari jurnal yang sudah ada: faktur pemasok atau reklasifikasi lama. */
 type LinkTarget = { kind: 'invoice'; source: FixedAssetInvoiceSource } | { kind: 'journal'; source: FixedAssetJournalSource }
 
+const methodLabels: Record<string, string> = { STRAIGHT_LINE: 'Garis lurus', DOUBLE_DECLINING: 'Saldo menurun berganda' }
 const sourceLabels: Record<FixedAssetSourceKind, string> = { DIRECT: 'Beli tunai', PURCHASE_INVOICE: 'Faktur pemasok', JOURNAL: 'Jurnal lama' }
 const paymentLabels: Record<string, string> = { OPEN: 'Belum dibayar', PARTIALLY_PAID: 'Dibayar sebagian', PAID: 'Lunas', VOID: 'Batal' }
 
@@ -46,6 +47,10 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
   const [acquireOpen, setAcquireOpen] = useState(false)
   const [revaluing, setRevaluing] = useState<RegisterRow | null>(null)
   const [disposing, setDisposing] = useState<RegisterRow | null>(null)
+  const [estimating, setEstimating] = useState<RegisterRow | null>(null)
+  const [estimateLife, setEstimateLife] = useState('')
+  const [estimateResidual, setEstimateResidual] = useState('0')
+  const [estimateMethod, setEstimateMethod] = useState('STRAIGHT_LINE')
   const [revaluationType, setRevaluationType] = useState('REVALUATION')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -95,6 +100,24 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
     }
   }
 
+  function openEstimate(row: RegisterRow) {
+    setEstimating(row)
+    setEstimateLife(String(row.useful_life_months))
+    setEstimateResidual(row.residual)
+    setEstimateMethod(row.depreciation_method)
+    setFormError(null)
+  }
+
+  // Pratinjau garis lurus: sisa nilai yang belum disusutkan dibagi sisa bulan.
+  const estimatePreview = (() => {
+    if (!estimating) return null
+    const life = Number(estimateLife)
+    const months = life - estimating.depreciated_periods
+    const spread = Number(estimating.acquisition) + Number(estimating.carrying_adjustment) - Number(estimating.accumulated_depreciation) - Number(estimateResidual || 0)
+    if (!Number.isFinite(life) || months <= 0 || spread < 0) return null
+    return { months, spread, monthly: Math.ceil(spread / months) }
+  })()
+
   const columns: Array<Column<RegisterRow>> = [
     { header: 'Kode', className: 'mono', width: '120px', cell: (row) => row.code },
     {
@@ -109,6 +132,13 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
       </>,
     },
     { header: 'Metode', cell: (row) => <span className="type-tag">{row.depreciation_method}</span> },
+    {
+      header: 'Umur manfaat',
+      cell: (row) => <>
+        <span className="mono">{row.useful_life_months} bln</span>
+        <small className="block">{row.depreciated_periods > 0 ? `terpakai ${row.depreciated_periods} · sisa ${row.remaining_life_months} bln` : 'belum disusutkan'}</small>
+      </>,
+    },
     { header: 'Status', cell: (row) => <><Badge tone={row.status === 'ACTIVE' ? 'success' : 'neutral'}>{row.status}</Badge>{row.status === 'DISPOSED' && <small className="block">Nilai historis sebelum pelepasan</small>}</> },
     { header: 'Perolehan', align: 'right', className: 'mono', cell: (row) => amount(row.acquisition) },
     { header: 'Akumulasi', align: 'right', className: 'mono', cell: (row) => amount(row.accumulated_depreciation) },
@@ -263,12 +293,13 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
           empty="Belum ada aset tetap."
           rowActions={[
             { label: 'Jalankan penyusutan', icon: 'refresh', onSelect: depreciation.open, when: (row) => row.status === 'ACTIVE' },
+            { label: 'Ubah umur & estimasi', icon: 'edit', onSelect: openEstimate, when: (row) => row.status !== 'DISPOSED' },
             { label: 'Penilaian ulang', icon: 'edit', onSelect: (row) => { setRevaluing(row); setRevaluationType('REVALUATION'); setFormError(null) }, when: (row) => row.status === 'ACTIVE' },
             { label: 'Lepas aset', icon: 'trash', danger: true, onSelect: (row) => { setDisposing(row); setFormError(null) }, when: (row) => row.status === 'ACTIVE' },
           ]}
           footer={register && (
             <tfoot><tr>
-              <th colSpan={4}>Total aset yang masih diakui</th>
+              <th colSpan={5}>Total aset yang masih diakui</th>
               <th className="number">{amount(register.total_acquisition)}</th>
               <th className="number">{amount(register.total_accumulated_depreciation)}</th>
               <th className="number">{amount(register.total_book_value)}</th>
@@ -391,6 +422,49 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
           <div className="form-row">{depreciationAccountFields()}</div>
         </fieldset>
         <p className="modal-note">Penyusutan baru dapat dijalankan mulai tanggal siap digunakan (IAS 16), terlepas dari kapan utangnya dilunasi.</p>
+      </FormModal>
+
+      {/* ---- Estimate change modal ---- */}
+      <FormModal
+        open={estimating !== null}
+        formKey={estimating?.asset_id ?? 'estimate'}
+        eyebrow="UBAH ESTIMASI"
+        title={`Umur manfaat ${estimating?.code ?? ''}`}
+        description={estimating ? `${estimating.name} · siap digunakan ${estimating.in_service_date} · sudah disusutkan ${estimating.depreciated_periods} bulan (${amount(estimating.accumulated_depreciation)}).` : undefined}
+        submitLabel="Simpan estimasi"
+        busy={saving}
+        error={formError}
+        onClose={() => setEstimating(null)}
+        onSubmit={(values) => {
+          if (!estimating) return
+          return save(
+            () => changeAssetEstimate(estimating.asset_id, {
+              useful_life_months: Number(estimateLife),
+              residual_amount: estimateResidual || '0',
+              depreciation_method: estimateMethod,
+              note: String(values.get('note') || ''),
+            }),
+            'Estimasi aset diperbarui. Penyusutan berikutnya memakai umur baru.',
+            () => setEstimating(null),
+          )
+        }}
+      >
+        <div className="form-row">
+          <label>Umur manfaat total (bulan)
+            <input type="number" min={(estimating?.depreciated_periods ?? 0) + 1} value={estimateLife} onChange={(event) => setEstimateLife(event.target.value)} required />
+          </label>
+          <label>Nilai residu<MoneyInput value={estimateResidual} onChange={setEstimateResidual} /></label>
+          <label>Metode
+            <select value={estimateMethod} onChange={(event) => setEstimateMethod(event.target.value)}>
+              {Object.entries(methodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+        <label>Alasan perubahan<input name="note" placeholder="mis. hasil evaluasi umur ekonomis 2026" /></label>
+        {estimatePreview && estimateMethod === 'STRAIGHT_LINE' && (
+          <p className="modal-note">Sisa {amount(String(estimatePreview.spread))} disusutkan selama {estimatePreview.months} bulan ≈ {amount(String(estimatePreview.monthly))} per bulan.</p>
+        )}
+        <p className="modal-note">Umur dihitung total sejak tanggal siap digunakan, termasuk bulan yang sudah disusutkan. Perubahan berlaku ke depan: penyusutan yang sudah dijurnal tidak diubah dan tidak ada jurnal baru saat disimpan.</p>
       </FormModal>
 
       {/* ---- Revaluation modal ---- */}
