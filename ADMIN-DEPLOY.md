@@ -1,10 +1,10 @@
 # Sissi Accounting Admin
 
-Production frontend: https://accounting.sissi.id/admin (atau proyek Vercel admin terpisah `sissi-accounting-admin`).
+Production frontend: https://accounting.sissi.id/admin, disajikan oleh proyek Vercel `sissi-accounting-web` (tim `odhiahmads-projects`) yang terhubung ke repository ini dan otomatis deploy dari `main`. Proyek admin terpisah `loka-accounting-admin` sudah dihapus pada 2026-12-14.
 
-Deploy pertama menggunakan source di `/private/tmp/sissi-accounting-admin-vercel`. Environment production `VITE_APP_MODE=admin` dan `VITE_ACCOUNTING_API_BASE_URL=https://api.lokatech.id/api/v1/accounting` sudah tersimpan di Vercel.
+API production: `https://apiaccounting.sissi.id/api/v1/accounting` (diatur di `.env.production` dan env Vercel `VITE_ACCOUNTING_API_BASE_URL`). Host lama `api.lokatech.id` tidak dipakai lagi sejak 2026-12-14.
 
-Pemeriksaan setelah deploy: frontend HTTP 200; API admin login masih HTTP 503 (credential belum dikonfigurasi); preflight dari domain admin HTTP 403 (origin admin belum diizinkan). Login memerlukan konfigurasi backend di bawah.
+Domain admin tersendiri tetap bisa dibuat (lihat di bawah), tetapi origin-nya wajib ditambahkan ke `ACCOUNTING_ALLOWED_ORIGINS` di backend; tanpa itu preflight CORS dijawab HTTP 403.
 
 Portal tersedia di `/admin` pada aplikasi ini. Untuk domain admin tersendiri, buat proyek Vercel baru dari repository yang sama, lalu set `VITE_APP_MODE=admin`. Seluruh URL proyek tersebut akan membuka portal admin.
 

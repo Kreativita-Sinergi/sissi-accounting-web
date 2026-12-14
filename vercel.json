@@ -5,28 +5,6 @@
       "has": [
         {
           "type": "host",
-          "value": "lokatech.id"
-        }
-      ],
-      "destination": "https://accounting.sissi.id/:path*",
-      "permanent": true
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "host",
-          "value": "www.lokatech.id"
-        }
-      ],
-      "destination": "https://accounting.sissi.id/:path*",
-      "permanent": true
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "host",
           "value": "www.accounting.sissi.id"
         }
       ],
