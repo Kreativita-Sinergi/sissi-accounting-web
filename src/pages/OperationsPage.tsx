@@ -7,6 +7,7 @@ import type { Account, AgingReport, BankAccount, Contact, OpenItem } from '../ty
 import { Badge, Button, PageHeader, MoneyInput } from '../components/ui'
 import { AddButton, DataTable, SearchInput, StatusPill, TablePanel, type Column } from '../components/DataTable'
 import { ConfirmDialog, FormModal, messageOf, useConfirm } from '../components/Modal'
+import { useLedgerRefresh, useMasterRefresh } from '../lib/refresh'
 
 type OpenItemRow = OpenItem & { kind: 'receivables' | 'payables' }
 
@@ -44,6 +45,11 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
     setLoading(false)
   }
   useEffect(() => { void refresh() }, [])
+
+  // Faktur yang diselesaikan atau kontak yang dibuat di tab lain langsung
+  // tampil di sini, tanpa menutup tab atau memuat ulang halaman.
+  useLedgerRefresh(() => { void refresh().catch(() => undefined) })
+  useMasterRefresh(() => { void refresh().catch(() => undefined) })
 
   /** save funnels every modal submit through one busy, error, and refresh path. */
   async function save(action: () => Promise<unknown>, success: string, done: () => void) {
