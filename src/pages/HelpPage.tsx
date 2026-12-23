@@ -12,7 +12,7 @@ import { useTabHandle } from '../store/tabs'
  * dilengkapi alur kerja pokok, pintasan papan ketik, dan jalur dukungan.
  */
 
-const workflows: Array<{ title: string; steps: Array<{ label: string; key: PageKey }> }> = [
+const workflows: Array<{ title: string; steps: Array<{ label: string; key: PageKey; detail?: string }> }> = [
   {
     title: 'Menyiapkan pembukuan pertama kali',
     steps: [
@@ -21,6 +21,17 @@ const workflows: Array<{ title: string; steps: Array<{ label: string; key: PageK
       { label: 'Masukkan saldo awal lewat panduan persiapan', key: 'settings.setup' },
       { label: 'Atur penomoran dokumen', key: 'settings.numbering' },
       { label: 'Undang tim dan tetapkan peran', key: 'settings.user' },
+    ],
+  },
+  {
+    title: 'Membeli barang langsung, tunai maupun tempo',
+    steps: [
+      { label: 'Buat gudang', key: 'inventory.warehouse', detail: 'Cukup sekali, misalnya kode UTAMA dengan nama Gudang Utama.' },
+      { label: 'Buat barang', key: 'inventory.item', detail: 'Cukup sekali per barang. Pilih jenis Barang persediaan. Stok awal tidak perlu diisi bila barangnya baru akan dibeli.' },
+      { label: 'Buat pemasok', key: 'purchase.vendor', detail: 'Klik Kontak baru dan pilih tipe Supplier. Untuk pembelian eceran cukup satu, misalnya “Pemasok Umum”.' },
+      { label: 'Buat faktur pembelian', key: 'purchase.invoice', detail: 'Klik Dokumen baru, pilih Pemasok dan Gudang di bagian atas, isi barang, kuantitas, dan harga, lalu Simpan.' },
+      { label: 'Ajukan, lalu selesaikan faktur', key: 'purchase.invoice', detail: 'Di daftar faktur klik ⋮ → Ajukan dokumen, lalu ⋮ → Selesaikan dokumen. Stok dan jurnal baru tercatat setelah diselesaikan.' },
+      { label: 'Catat pembayarannya', key: 'purchase.payment', detail: 'Cari nomor fakturnya, klik ⋮ → Catat pembayaran, lalu pilih Kas atau Bank. Beli tunai: catat di tanggal yang sama. Beli tempo: catat saat dibayar.' },
     ],
   },
   {
@@ -37,8 +48,8 @@ const workflows: Array<{ title: string; steps: Array<{ label: string; key: PageK
     title: 'Siklus pembelian sampai uang keluar',
     steps: [
       { label: 'Terbitkan pesanan pembelian', key: 'purchase.order' },
-      { label: 'Catat penerimaan barang', key: 'purchase.receipt' },
-      { label: 'Catat faktur pembelian', key: 'purchase.invoice' },
+      { label: 'Catat penerimaan barang', key: 'purchase.receipt', detail: 'Hanya bila barang datang lebih dulu daripada fakturnya. Pilih gudang, lalu ajukan dan selesaikan.' },
+      { label: 'Catat faktur pembelian', key: 'purchase.invoice', detail: 'Bila sudah ada Penerimaan Barang, tarik lewat “Ambil dari dokumen hulu” supaya stok tidak tercatat dua kali.' },
       { label: 'Bayar utang pemasok', key: 'purchase.payment' },
     ],
   },
@@ -63,6 +74,9 @@ const shortcuts: Array<[string, string]> = [
 ]
 
 const faq: Array<[string, string]> = [
+  ['Apakah harus membuat Penerimaan Barang sebelum Faktur Pembelian?', 'Tidak. Bila barang dan faktur datang bersamaan, langsung buat Faktur Pembelian dan pilih gudangnya; stok masuk dari faktur itu. Penerimaan Barang dipakai bila barang datang lebih dulu, dan fakturnya nanti ditarik dari penerimaan tersebut.'],
+  ['Apa beda Ajukan dan Selesaikan dokumen?', 'Ajukan mengubah draft menjadi dokumen terbuka, atau mengirimnya ke antrean approval bila perlu persetujuan. Selesaikan mencatat stok dan jurnalnya, dan tidak dapat dibatalkan. Keduanya ada di menu ⋮ pada baris dokumen.'],
+  ['Bagaimana memperbaiki dokumen yang salah isi?', 'Dokumen yang sudah tersimpan tidak dapat diubah. Selama belum diselesaikan, pilih ⋮ → Batalkan dokumen lalu buat yang baru. Faktur yang sudah selesai dikoreksi lewat dokumen retur.'],
   ['Kenapa sebagian menu tidak muncul?', 'Menu disaring menurut peran Anda. Menu yang tidak berwenang dibuka tidak ditampilkan, dan backend tetap menolaknya walau alamatnya dibuka langsung. Minta pemilik akun mengubah peran di Pengaturan → Peran & Hak Akses.'],
   ['Kenapa halaman tertentu bertanda “data belum terhubung”?', 'Tata letaknya sudah selesai, tetapi endpoint backend modul itu masih dibangun bertahap. Tombol simpannya sengaja dimatikan agar tidak ada data yang terlihat tersimpan padahal tidak.'],
   ['Bagaimana notifikasi dihitung?', `Notifikasi dirangkum dari data yang ada: antrean persetujuan, dokumen lewat atau mendekati jatuh tempo, draf yang mengendap, stok minus atau di bawah minimum, undangan tim yang belum diterima, dan langkah persiapan yang belum tuntas. Kejadian yang lebih tua dari ${RETENTION_DAYS} hari — approval, draf, dan undangan — tidak lagi ditampilkan. Dokumen yang lewat jatuh tempo, stok bermasalah, dan langkah persiapan tetap muncul selama belum diberesi.`],
@@ -86,7 +100,7 @@ export function HelpPage() {
     .map((module) => ({ ...module, tiles: module.tiles.filter((tile) => can(tile.view) && match(module.label, tile.label, tile.hint)) }))
     .filter((module) => module.tiles.length > 0), [can, terms])
 
-  const visibleWorkflows = workflows.filter((flow) => match(flow.title, ...flow.steps.map((step) => step.label)))
+  const visibleWorkflows = workflows.filter((flow) => match(flow.title, ...flow.steps.flatMap((step) => [step.label, step.detail ?? ''])))
   const visibleShortcuts = shortcuts.filter(([keys, description]) => match(keys, description))
   const visibleFaq = faq.filter(([question, answer]) => match(question, answer))
   const nothing = !guides.length && !visibleWorkflows.length && !visibleShortcuts.length && !visibleFaq.length
@@ -117,7 +131,10 @@ export function HelpPage() {
                 <h3>{flow.title}</h3>
                 <ol className="help-steps">
                   {flow.steps.map((step) => (
-                    <li key={step.key}><button type="button" onClick={() => requestTab(step.key)}>{step.label}</button></li>
+                    <li key={step.label}>
+                      <button type="button" onClick={() => requestTab(step.key)}>{step.label}</button>
+                      {step.detail && <small>{step.detail}</small>}
+                    </li>
                   ))}
                 </ol>
               </div>
