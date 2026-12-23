@@ -1,5 +1,5 @@
 import { api } from './client'
-import { notifyLedgerChanged } from '../lib/refresh'
+import { notifyLedgerChanged, notifyMasterChanged } from '../lib/refresh'
 import { getPaged, type PageRequest } from './paging'
 import type { ApiEnvelope } from '../types/accounting'
 import type { Attachment, CashHistoryRow, CashTransaction, DocumentJournalRow, ItemBrand, ItemCategory } from '../types/operations'
@@ -14,26 +14,33 @@ const posted = async <T>(request: Promise<{ data: ApiEnvelope<T> }>) => {
   return value
 }
 
+/** Seperti `data`, tetapi memberi tahu tab lain bahwa data master berubah. */
+const changed = async <T>(request: Promise<{ data: ApiEnvelope<T> }>) => {
+  const value = await data<T>(request)
+  notifyMasterChanged()
+  return value
+}
+
 export type UnitInput = { code: string; name: string; precision: number }
 export type WarehouseInput = { code: string; name: string; address: string }
 
 export const listUnits = () => data<Unit[]>(api.get('/units'))
-export const createUnit = (input: UnitInput) => data<Unit>(api.post('/units', input))
-export const updateUnit = (id: string, input: UnitInput) => data<Unit>(api.put(`/units/${id}`, input))
-export const setUnitActive = (id: string, isActive: boolean) => data<Unit>(api.patch(`/units/${id}/status`, { is_active: isActive }))
-export const deleteUnit = (id: string) => data<Unit>(api.delete(`/units/${id}`))
+export const createUnit = (input: UnitInput) => changed<Unit>(api.post('/units', input))
+export const updateUnit = (id: string, input: UnitInput) => changed<Unit>(api.put(`/units/${id}`, input))
+export const setUnitActive = (id: string, isActive: boolean) => changed<Unit>(api.patch(`/units/${id}/status`, { is_active: isActive }))
+export const deleteUnit = (id: string) => changed<Unit>(api.delete(`/units/${id}`))
 export const listItems = () => data<Item[]>(api.get('/items'))
-export const createItem = (input: Record<string, unknown>) => data<Item>(api.post('/items', input))
-export const updateItem = (id: string, input: Record<string, unknown>) => data<Item>(api.put(`/items/${id}`, input))
-export const setItemActive = (id: string, isActive: boolean) => data<Item>(api.patch(`/items/${id}/status`, { is_active: isActive }))
-export const deleteItem = (id: string) => data<Item>(api.delete(`/items/${id}`))
+export const createItem = (input: Record<string, unknown>) => changed<Item>(api.post('/items', input))
+export const updateItem = (id: string, input: Record<string, unknown>) => changed<Item>(api.put(`/items/${id}`, input))
+export const setItemActive = (id: string, isActive: boolean) => changed<Item>(api.patch(`/items/${id}/status`, { is_active: isActive }))
+export const deleteItem = (id: string) => changed<Item>(api.delete(`/items/${id}`))
 export const listUnitConversions = (itemId: string) => data<UnitConversion[]>(api.get(`/items/${itemId}/unit-conversions`))
 export const saveUnitConversion = (itemId: string, input: { unit_id: string; numerator: number; denominator: number }) => data<UnitConversion>(api.put(`/items/${itemId}/unit-conversions`, input))
 export const listWarehouses = () => data<Warehouse[]>(api.get('/warehouses'))
-export const createWarehouse = (input: WarehouseInput) => data<Warehouse>(api.post('/warehouses', input))
-export const updateWarehouse = (id: string, input: WarehouseInput) => data<Warehouse>(api.put(`/warehouses/${id}`, input))
-export const setWarehouseActive = (id: string, isActive: boolean) => data<Warehouse>(api.patch(`/warehouses/${id}/status`, { is_active: isActive }))
-export const deleteWarehouse = (id: string) => data<Warehouse>(api.delete(`/warehouses/${id}`))
+export const createWarehouse = (input: WarehouseInput) => changed<Warehouse>(api.post('/warehouses', input))
+export const updateWarehouse = (id: string, input: WarehouseInput) => changed<Warehouse>(api.put(`/warehouses/${id}`, input))
+export const setWarehouseActive = (id: string, isActive: boolean) => changed<Warehouse>(api.patch(`/warehouses/${id}/status`, { is_active: isActive }))
+export const deleteWarehouse = (id: string) => changed<Warehouse>(api.delete(`/warehouses/${id}`))
 export const listDocuments = (type = '') => data<BusinessDocument[]>(api.get('/documents', { params: type ? { type } : undefined }))
 export const createDocument = (input: Record<string, unknown>) => data<BusinessDocument>(api.post('/documents', input))
 export const deleteDocument = (id: string) => data<null>(api.delete(`/documents/${id}`))

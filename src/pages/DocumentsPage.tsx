@@ -13,6 +13,7 @@ import { ListView, type ListColumn } from '../components/ListView'
 import { JournalPeek } from '../components/JournalPeek'
 import { DocumentForm } from './DocumentForm'
 import { usePersisted } from '../lib/persist'
+import { useMasterRefresh } from '../lib/refresh'
 import { useServerList } from '../lib/serverList'
 import { downloadCsv, fetchAllPages } from '../lib/csv'
 import { formatDate, formatMinor, fromMinor } from '../lib/money'
@@ -97,6 +98,16 @@ export function DocumentsPage({ accounts = [], documentType, initialAction, scal
     setLoading(false)
   }
   useEffect(() => { void refresh() }, [])
+
+  // Barang, gudang, atau pemasok yang dibuat di tab lain langsung bisa dipilih.
+  // Hanya pilihannya yang dimuat ulang; isian form yang sedang dikerjakan tetap.
+  useMasterRefresh(() => {
+    void listItems().then((rows) => setItems(rows ?? [])).catch(() => undefined)
+    void listWarehouses().then((rows) => setWarehouses(rows ?? [])).catch(() => undefined)
+    void listUnits().then((rows) => setUnits(rows ?? [])).catch(() => undefined)
+    void listContacts().then((rows) => setContacts(rows ?? [])).catch(() => undefined)
+    void listProjects('').then((rows) => setProjects(rows ?? [])).catch(() => undefined)
+  })
 
   /** save funnels every modal submit through one busy, error, and refresh path. */
   async function save(action: () => Promise<unknown>, success: string, done: () => void) {

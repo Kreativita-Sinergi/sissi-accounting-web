@@ -1,5 +1,5 @@
 import { api } from './client'
-import { notifyLedgerChanged } from '../lib/refresh'
+import { notifyLedgerChanged, notifyMasterChanged } from '../lib/refresh'
 import { normalizeLines } from '../lib/journal'
 import { getPaged, type PageRequest } from './paging'
 import type {
@@ -57,21 +57,25 @@ export type ContactInput = { type: string; name: string; email?: string | null; 
 
 export async function createContact(input: ContactInput) {
   const { data } = await api.post<ApiEnvelope<Contact>>('/contacts', input)
+  notifyMasterChanged()
   return data.data
 }
 
 export async function updateContact(id: string, input: ContactInput) {
   const { data } = await api.put<ApiEnvelope<Contact>>(`/contacts/${id}`, input)
+  notifyMasterChanged()
   return data.data
 }
 
 export async function setContactActive(id: string, isActive: boolean) {
   const { data } = await api.patch<ApiEnvelope<Contact>>(`/contacts/${id}/status`, { is_active: isActive })
+  notifyMasterChanged()
   return data.data
 }
 
 export async function deleteContact(id: string) {
   const { data } = await api.delete<ApiEnvelope<Contact>>(`/contacts/${id}`)
+  notifyMasterChanged()
   return data.data
 }
 

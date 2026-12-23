@@ -1,4 +1,5 @@
 import { api } from './client'
+import { notifyMasterChanged } from '../lib/refresh'
 import type { ApiEnvelope } from '../types/accounting'
 import type { ImportResult } from '../types/reports'
 
@@ -21,5 +22,6 @@ export async function uploadImport(kind: ImportKind, file: File, effectiveDate?:
   const { data } = await api.post<ApiEnvelope<ImportResult>>(`/imports/files/${kind}`, body, {
     params: effectiveDate ? { effective_date: effectiveDate } : undefined,
   })
+  notifyMasterChanged()
   return data.data
 }
