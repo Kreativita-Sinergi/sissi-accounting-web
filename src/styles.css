@@ -780,6 +780,7 @@
   .help-card h3 svg { @apply size-4; color: var(--accent); }
   .help-steps { @apply m-0 grid gap-1.5 pl-5 text-[12px]; }
   .help-steps li { @apply marker:font-extrabold marker:text-[color:var(--accent)]; }
+  .help-steps small { @apply mt-0.5 block text-[11px] leading-relaxed; color: var(--fg-muted); }
   .help-steps button, .help-tiles button { @apply border-0 bg-transparent p-0 text-left text-[12px] font-semibold underline decoration-dotted underline-offset-2; color: var(--info); }
   .help-tiles { @apply m-0 grid gap-1.5 p-0 list-none; }
   .help-tiles li { @apply grid gap-px; }

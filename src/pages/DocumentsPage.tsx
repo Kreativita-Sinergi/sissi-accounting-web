@@ -52,6 +52,18 @@ function advanceLabel(status: string) {
   return 'Selesaikan dokumen'
 }
 
+/** Petunjuk langkah berikutnya setelah status dokumen berubah. */
+function advanceNotice(document: BusinessDocument) {
+  if (document.status === 'PENDING_APPROVAL') return `Dokumen ${document.number} masuk antrean approval.`
+  if (document.status === 'COMPLETED') {
+    if (document.document_type === 'PURCHASE_INVOICE') return `Faktur ${document.number} selesai dan tercatat sebagai utang. Sudah dibayar? Catat di Pembelian → Pembayaran Pembelian.`
+    if (document.document_type === 'SALES_INVOICE') return `Faktur ${document.number} selesai dan tercatat sebagai piutang. Sudah dibayar? Catat di Penjualan → Penerimaan Pembayaran.`
+    return `Dokumen ${document.number} selesai.`
+  }
+  if (document.status === 'OPEN') return `Dokumen ${document.number} sudah diajukan. Lanjutkan: klik ⋮ di baris yang sama → Selesaikan dokumen.`
+  return `Status dokumen ${document.number} menjadi ${document.status}.`
+}
+
 type InventoryAction = 'opening' | 'adjust' | 'transfer' | 'opname' | 'reserve'
 
 export function DocumentsPage({ accounts = [], documentType, initialAction, scale, onNotice }: { accounts?: Account[]; documentType?: string; initialAction?: InventoryAction; scale: number; onNotice: (value: string) => void }) {
@@ -220,7 +232,7 @@ export function DocumentsPage({ accounts = [], documentType, initialAction, scal
           onSaved={(created, again) => {
             void refresh()
             void documentList.reload()
-            onNotice(`Dokumen ${created.number} tersimpan sebagai draft. Jurnal terbentuk saat dokumen diselesaikan.`)
+            onNotice(`Dokumen ${created.number} tersimpan sebagai draft. Lanjutkan dari daftar: klik ⋮ → Ajukan dokumen, lalu ⋮ → Selesaikan dokumen.`)
             if (again) { setPrefill(null); setFormKey((value) => value + 1) }
           }}
           onProcess={(source, downstreamType) => {
@@ -459,10 +471,9 @@ export function DocumentsPage({ accounts = [], documentType, initialAction, scal
         error={advance.error}
         onClose={advance.close}
         onConfirm={() => advance.run((document) => transitionDocument(document.id, nextStatus(document.status)).then(async (result) => {
-          await refresh()
-          onNotice(result.status === 'PENDING_APPROVAL' ? 'Dokumen masuk antrean approval.'
-            : result.status === 'COMPLETED' ? 'Dokumen selesai; jurnal dan subledger sudah diposting.'
-            : `Status dokumen menjadi ${result.status}.`)
+          // Daftar dimuat ulang agar menu baris langsung menawarkan langkah berikutnya.
+          await Promise.all([refresh(), documentList.reload()])
+          onNotice(advanceNotice(result))
         }))}
         description={advance.target?.status === 'OPEN' || advance.target?.status === 'PARTIAL'
           ? <>Menyelesaikan <strong>{advance.target.number}</strong> akan mem-post jurnal, open item, dan pergerakan stok secara atomik. Tindakan ini tidak dapat dibatalkan.</>

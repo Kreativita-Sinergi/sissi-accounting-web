@@ -5,6 +5,7 @@ import { AttachmentsModal } from '../components/Attachments'
 import { JournalPeek } from '../components/JournalPeek'
 import { ActionRail, DocumentShell, IconTabs, LookupField, type IconTab } from '../components/FormShell'
 import { LineGrid, emptyLine, type DocumentLine } from '../components/LineGrid'
+import { contactRequired, warehouseRequired } from '../lib/documentRules'
 import { decimal, formatMoney, fromMinor, lineTotal } from '../lib/money'
 import { messageOf } from '../components/Modal'
 import { useTabHandle } from '../store/tabs'
@@ -90,6 +91,7 @@ export function DocumentForm({
   // Dokumen hulu yang isinya disalin; server memakainya untuk tahu apakah
   // stok sudah keluar/masuk lewat Pengiriman atau Penerimaan Barang.
   const [sourceDocumentId, setSourceDocumentId] = useState(prefill?.sourceId ?? '')
+  const [sourceType, setSourceType] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -141,6 +143,9 @@ export function DocumentForm({
      
   }, [prefill?.sourceId])
 
+  const needsContact = contactRequired(documentType)
+  const needsWarehouse = warehouseRequired(documentType, sourceType, lines, items)
+
   const subTotal = lines.reduce((total, line) => total + lineTotal(line), 0)
   const discountValue = subTotal * (decimal(documentDiscount) / 100)
   const base = subTotal - discountValue
@@ -154,6 +159,7 @@ export function DocumentForm({
   /** Menyalin isi dokumen hulu ke form ini. */
   function applySource(source: BusinessDocument) {
     setSourceDocumentId(source.id)
+    setSourceType(source.document_type)
     if (source.contact_id) setContactId(source.contact_id)
     if (source.warehouse_id) setWarehouseId(source.warehouse_id)
     if (source.currency_code) setCurrency(source.currency_code)
@@ -188,6 +194,12 @@ export function DocumentForm({
   async function save(again: boolean) {
     const filled = lines.filter((line) => line.description.trim() !== '')
     if (filled.length === 0) { setError('Rincian barang wajib diisi minimal satu baris.'); setPanel('lines'); return }
+    if (needsContact && !contactId) { setError(`${partnerLabel} wajib dipilih di bagian atas form. Belum ada di daftar? Buat dulu di menu ${isSales ? 'Penjualan → Pelanggan' : 'Pembelian → Pemasok'}; isian form ini tidak hilang.`); return }
+    // Server memakai satu gudang per dokumen. Gudang yang hanya dipilih di baris
+    // barang tetap dipakai selama seluruh baris menunjuk gudang yang sama.
+    const lineWarehouses = [...new Set(filled.map((line) => line.warehouse_id).filter(Boolean))]
+    const documentWarehouse = warehouseId || (lineWarehouses.length === 1 ? lineWarehouses[0] : '')
+    if (needsWarehouse && !documentWarehouse) { setError('Gudang wajib dipilih di bagian atas form supaya stok tercatat di gudang yang benar. Belum punya gudang? Buat dulu di menu Persediaan → Gudang; isian form ini tidak hilang.'); return }
     setSaving(true)
     setError(null)
     try {
@@ -198,7 +210,7 @@ export function DocumentForm({
         currency_code: currency,
         exchange_rate_numerator: currency === 'IDR' ? 0 : Number(rateNumerator),
         exchange_rate_denominator: currency === 'IDR' ? 0 : Number(rateDenominator),
-        warehouse_id: warehouseId || null,
+        warehouse_id: documentWarehouse || null,
         source_document_id: sourceDocumentId || null,
         document_date: documentDate,
         due_date: dueDate || null,
@@ -216,7 +228,7 @@ export function DocumentForm({
             asset_account_id: documentType === 'PURCHASE_INVOICE' && line.asset_account_id ? line.asset_account_id : null,
             unit_id: line.source_unit_id ?? item?.base_unit_id ?? null,
             source_line_id: line.source_line_id ?? null,
-            warehouse_id: line.warehouse_id || warehouseId || null,
+            warehouse_id: line.warehouse_id || documentWarehouse || null,
             description: line.description || line.note,
             quantity: line.quantity,
             unit_price: line.unit_price,
@@ -232,6 +244,7 @@ export function DocumentForm({
         setSaved(null)
         setLines([emptyLine()])
         setSourceDocumentId('')
+        setSourceType('')
         setContactId('')
         setNumber('')
         setNotes('')
@@ -299,7 +312,7 @@ export function DocumentForm({
               <optgroup label="Pembelian">{purchaseTypes.map((type) => <option key={type} value={type}>{documentLabels[type]}</option>)}</optgroup>
             </select>
           </label>
-          <LookupField label={partnerLabel} value={contactId} options={contactOptions} onChange={touch(setContactId)} placeholder={`Cari/Pilih ${partnerLabel}…`} />
+          <LookupField label={partnerLabel} required={needsContact} value={contactId} options={contactOptions} onChange={touch(setContactId)} placeholder={`Cari/Pilih ${partnerLabel}…`} />
         </div>
         <div className="doc-header-row">
           <label className="doc-field">Tanggal <b>*</b><input type="date" value={documentDate} onChange={(event) => touch(setDocumentDate)(event.target.value)} /></label>
@@ -317,9 +330,9 @@ export function DocumentForm({
               {sources.map((source) => <option key={source.id} value={source.id}>{source.number} · {documentLabels[source.document_type] ?? source.document_type}</option>)}
             </select>
           </label>
-          <label className="doc-field">Gudang
+          <label className="doc-field">Gudang {needsWarehouse && <b>*</b>}
             <select value={warehouseId} onChange={(event) => touch(setWarehouseId)(event.target.value)}>
-              <option value="">Tanpa gudang</option>
+              <option value="">{needsWarehouse ? 'Pilih gudang' : 'Tanpa gudang'}</option>
               {warehouseOptions.map((warehouse) => <option key={warehouse.value} value={warehouse.value}>{warehouse.label}</option>)}
             </select>
           </label>
