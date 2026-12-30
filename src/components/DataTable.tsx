@@ -1,5 +1,7 @@
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useCanWrite, useWriteAccess, type WriteAccess } from '../lib/rbac'
+import { focusFirstItem, menuKeyDown } from '../lib/menuKeys'
 import { compareValues, matchesQuery, nodeText } from '../lib/tableSort'
 import { Icon, type IconName } from './Icon'
 import { Badge, Button, EmptyState, cx } from './ui'
@@ -187,7 +189,7 @@ export function DataTable<T>({
                   return (
                     <tr key={keyOf(row)}>
                       {columns.map((column, columnIndex) => (
-                        <td key={columnIndex} className={cx(column.align === 'right' && 'number', column.className)}>{column.cell(row)}</td>
+                        <td key={columnIndex} className={cx(column.align === 'right' && 'number', column.width && 'cell-fit', column.className)}>{column.cell(row)}</td>
                       ))}
                       {rowActions && <td className="actions-cell"><RowMenu row={row} actions={rowActions} /></td>}
                     </tr>
@@ -209,28 +211,58 @@ export function DataTable<T>({
 export function RowMenu<T>({ row, actions }: { row: T; actions: Array<RowAction<T>> }) {
   const [open, setOpen] = useState(false)
   const wrapper = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const access = useWriteAccess()
   const visible = allowedActions(actions, access).filter((action) => !action.when || action.when(row))
 
   useEffect(() => {
     if (!open) return
-    const dismiss = (event: MouseEvent) => { if (!wrapper.current?.contains(event.target as Node)) setOpen(false) }
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const inside = (target: EventTarget | null) => wrapper.current?.contains(target as Node) || list.current?.contains(target as Node)
+    const dismiss = (event: MouseEvent) => { if (!inside(event.target)) setOpen(false) }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      wrapper.current?.querySelector('button')?.focus()
+    }
+    const close = () => setOpen(false)
+    // Tutup hanya bila tombolnya ikut bergeser, bukan karena sisa gulir halaman.
+    const origin = wrapper.current?.getBoundingClientRect().top ?? 0
+    const scrolled = () => { if (Math.abs((wrapper.current?.getBoundingClientRect().top ?? 0) - origin) > 4) setOpen(false) }
     window.addEventListener('mousedown', dismiss)
     window.addEventListener('keydown', escape)
-    return () => { window.removeEventListener('mousedown', dismiss); window.removeEventListener('keydown', escape) }
+    window.addEventListener('scroll', scrolled, true)
+    window.addEventListener('resize', close)
+    return () => {
+      window.removeEventListener('mousedown', dismiss)
+      window.removeEventListener('keydown', escape)
+      window.removeEventListener('scroll', scrolled, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [open])
+
+  // Menu digambar di atas halaman, bukan di dalam tabel, supaya tidak
+  // terpotong tepi tabel. Bila tidak muat di bawah, menu membuka ke atas.
+  useLayoutEffect(() => {
+    if (!open || !list.current || !wrapper.current) return
+    const trigger = wrapper.current.getBoundingClientRect()
+    const { offsetHeight: height, offsetWidth: width } = list.current
+    const below = trigger.bottom + 4
+    const top = below + height > window.innerHeight - 8 ? Math.max(8, trigger.top - height - 4) : below
+    list.current.style.top = `${top}px`
+    list.current.style.left = `${Math.max(8, trigger.right - width)}px`
+    focusFirstItem(list.current)
   }, [open])
 
   if (visible.length === 0) return null
 
   return (
     <div className="row-menu" ref={wrapper}>
-      <button type="button" className="row-menu-trigger" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen((value) => !value)} title="Aksi lainnya">
+      <button type="button" className="row-menu-trigger" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={() => setOpen((value) => !value)} title="Aksi lainnya" aria-label="Aksi lainnya">
         <Icon name="more" className="size-4" />
       </button>
-      {open && (
-        <div className="row-menu-list" id={menuId} role="menu">
+      {open && createPortal(
+        <div className="row-menu-list" id={menuId} role="menu" ref={list} onKeyDown={(event) => menuKeyDown(event, () => setOpen(false))}>
           {visible.map((action, index) => {
             const blocked = action.disabled?.(row) || false
             const label = typeof action.label === 'function' ? action.label(row) : action.label
@@ -249,7 +281,8 @@ export function RowMenu<T>({ row, actions }: { row: T; actions: Array<RowAction<
               </button>
             )
           })}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

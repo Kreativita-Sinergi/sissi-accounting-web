@@ -20,22 +20,23 @@ export function Modal({
   open,
   title,
   description,
-  eyebrow,
   size = 'md',
   onClose,
   children,
   footer,
   tone = 'neutral',
+  dismissible = true,
 }: {
   open: boolean
   title: string
   description?: ReactNode
-  eyebrow?: string
   size?: ModalSize
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
   tone?: 'neutral' | 'danger'
+  /** Setel false bila isinya tidak boleh hilang karena salah tekan. */
+  dismissible?: boolean
 }) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
@@ -57,7 +58,8 @@ export function Modal({
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
     }
     window.addEventListener('keydown', onKeyDown)
-    const focusTarget = panel.current?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, button')
+    const focusTarget = panel.current?.querySelector<HTMLElement>('.modal-body :is(input:not([type=hidden]):not(:disabled), select:not(:disabled), textarea:not(:disabled))')
+      ?? panel.current?.querySelector<HTMLElement>('.modal-foot button:not(:disabled), button')
     focusTarget?.focus()
     return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', onKeyDown); if (previousFocus?.isConnected) previousFocus.focus() }
   }, [open])
@@ -69,11 +71,10 @@ export function Modal({
       <div className={cx('modal-panel', sizes[size])} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={panel}>
         <header className={cx('modal-head', tone === 'danger' && 'modal-head-danger')}>
           <div>
-            {eyebrow && <p className="modal-eyebrow">{eyebrow}</p>}
             <h2 id={titleId}>{title}</h2>
             {description && <p className="modal-description">{description}</p>}
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Tutup"><Icon name="close" className="size-4" /></button>
+          {dismissible && <button type="button" className="modal-close" onClick={onClose} aria-label="Tutup"><Icon name="close" className="size-4" /></button>}
         </header>
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
@@ -91,7 +92,6 @@ export function FormModal({
   open,
   title,
   description,
-  eyebrow,
   size = 'md',
   submitLabel = 'Simpan',
   busy = false,
@@ -104,7 +104,6 @@ export function FormModal({
   open: boolean
   title: string
   description?: ReactNode
-  eyebrow?: string
   size?: ModalSize
   submitLabel?: string
   busy?: boolean
@@ -128,7 +127,6 @@ export function FormModal({
       open={open}
       title={title}
       description={description}
-      eyebrow={eyebrow}
       size={size}
       onClose={busy ? () => undefined : onClose}
       footer={

@@ -14,7 +14,6 @@ const itemTypes: Array<{ value: Item['item_type']; label: string }> = [
 
 const subTabs = [
   { key: 'general', label: 'Umum' },
-  { key: 'trade', label: 'Penjualan / Pembelian' },
   { key: 'stock', label: 'Stok' },
   { key: 'accounts', label: 'Akun' },
 ]
@@ -53,7 +52,7 @@ export function ItemForm({
   const [error, setError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
 
-  useTabHandle(dirty, item ? item.sku : 'Data Baru')
+  useTabHandle(dirty, item ? item.sku : 'Barang baru')
 
   // Kategori dan merek adalah master tersendiri, sama seperti Accurate.
   useEffect(() => {
@@ -103,10 +102,10 @@ export function ItemForm({
       }
       await (item ? updateItem(item.id, input) : createItem(input))
       setDirty(false)
-      onSaved(item ? 'Produk berhasil diperbarui.' : 'Produk berhasil dibuat.', again)
+      onSaved(item ? 'Barang berhasil diperbarui.' : 'Barang berhasil dibuat.', again)
       if (again) { setSku(''); setName(''); setAutoSku(true) }
     } catch (cause) {
-      setError(messageOf(cause, 'Produk gagal disimpan.'))
+      setError(messageOf(cause, 'Barang gagal disimpan.'))
     } finally {
       setSaving(false)
     }
@@ -114,7 +113,7 @@ export function ItemForm({
 
   return (
     <DocumentShell
-      label={item ? `${item.sku} · ${item.name}` : 'Data Baru'}
+      label={item ? `${item.sku} · ${item.name}` : 'Barang baru'}
       dirty={dirty}
       onBack={onCancel}
       subTabs={subTabs}
@@ -124,7 +123,7 @@ export function ItemForm({
         {
           icon: 'check', label: 'Simpan', primary: true, items: [
             { label: 'Simpan', onSelect: () => void save(false), disabled: saving && 'Sedang menyimpan…' },
-            { label: 'Simpan & Baru', onSelect: () => void save(true), disabled: (saving && 'Sedang menyimpan…') || (Boolean(item) && 'Hanya untuk produk baru') },
+            { label: 'Simpan & buat lagi', onSelect: () => void save(true), disabled: (saving && 'Sedang menyimpan…') || (Boolean(item) && 'Hanya untuk barang baru') },
           ],
         },
         { icon: 'close', label: 'Batal', items: [{ label: 'Tutup tanpa menyimpan', onSelect: onCancel }] },
@@ -134,37 +133,28 @@ export function ItemForm({
 
       {tab === 'general' && (
         <div className="doc-grid">
-          <label className="doc-field">Nama Barang <b>*</b><input value={name} onChange={(event) => touch(setName)(event.target.value)} placeholder="Contoh: Ban Bridgestone R16" required /></label>
-          <label className="doc-field">Jenis Barang
+          <label className="doc-field">Nama barang <b>*</b><input value={name} onChange={(event) => touch(setName)(event.target.value)} placeholder="Contoh: Ban Bridgestone R16" required /></label>
+          <label className="doc-field">Jenis barang
             <select value={itemType} onChange={(event) => touch(setItemType)(event.target.value as Item['item_type'])}>
               {itemTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          <label className="doc-field">Kode Barang <b>*</b>
+          <label className="doc-field">Kode barang <b>*</b>
             <span className="flex items-center gap-1.5">
-              <button type="button" className="tool-icon" title={autoSku ? 'Kode otomatis' : 'Kode manual'} onClick={() => touch(setAutoSku)(!autoSku)} disabled={Boolean(item)}>{autoSku ? 'A' : 'M'}</button>
-              <input value={autoSku && !item ? 'Dibuat otomatis' : sku} onChange={(event) => touch(setSku)(event.target.value)} disabled={autoSku && !item} placeholder="SKU" />
+              <input aria-label="Kode barang" value={autoSku && !item ? 'Dibuat otomatis' : sku} onChange={(event) => touch(setSku)(event.target.value)} disabled={autoSku && !item} placeholder="SKU" />
+              {!item && <button type="button" className="field-toggle" onClick={() => touch(setAutoSku)(!autoSku)}>{autoSku ? 'Isi sendiri' : 'Otomatis'}</button>}
             </span>
           </label>
           <LookupField label="Satuan" required value={baseUnitId} options={unitOptions} onChange={touch(setBaseUnitId)} placeholder="Cari/Pilih satuan…" />
-          <LookupField label="Kategori Barang" value={categoryId} options={categories.map((row) => ({ value: row.id, label: row.name }))} onChange={touch(setCategoryId)} placeholder="Cari/Pilih kategori…" />
-          <LookupField label="Merek Barang" value={brandId} options={brands.map((row) => ({ value: row.id, label: row.name }))} onChange={touch(setBrandId)} placeholder="Cari/Pilih merek…" />
-          <label className="doc-field">UPC/Barcode<input value={barcode} onChange={(event) => touch(setBarcode)(event.target.value)} placeholder="Opsional" /></label>
-        </div>
-      )}
-
-      {tab === 'trade' && (
-        <div className="doc-grid">
-          <p className="modal-note sm:col-span-2">
-            Harga jual dan harga pemasok dikelola pada master <strong>Harga Jual</strong> dan <strong>Harga Pemasok</strong>.
-            Kedua modul itu belum terhubung ke backend, jadi tab ini masih kosong.
-          </p>
+          <LookupField label="Kategori" value={categoryId} options={categories.map((row) => ({ value: row.id, label: row.name }))} onChange={touch(setCategoryId)} placeholder="Cari/Pilih kategori…" />
+          <LookupField label="Merek" value={brandId} options={brands.map((row) => ({ value: row.id, label: row.name }))} onChange={touch(setBrandId)} placeholder="Cari/Pilih merek…" />
+          <label className="doc-field">Barcode<input value={barcode} onChange={(event) => touch(setBarcode)(event.target.value)} placeholder="Opsional" /></label>
         </div>
       )}
 
       {tab === 'stock' && (
         <div className="doc-grid">
-          <label className="doc-field">Batas Minimum Stok<input value={minimumStock} inputMode="decimal" disabled={!inventory} onChange={(event) => touch(setMinimumStock)(event.target.value)} /></label>
+          <label className="doc-field">Batas minimum stok<input value={minimumStock} inputMode="decimal" disabled={!inventory} onChange={(event) => touch(setMinimumStock)(event.target.value)} /></label>
           <label className="doc-field">Metode biaya
             <select value={costing} onChange={(event) => touch(setCosting)(event.target.value as Item['costing_method'])} disabled={!inventory}>
               <option value="MOVING_AVERAGE">Rata-rata bergerak</option>
@@ -185,7 +175,7 @@ export function ItemForm({
             <LookupField label="Akun persediaan" required value={inventoryAccountId} options={assetAccounts} onChange={touch(setInventoryAccountId)} placeholder="Cari/Pilih akun aset…" />
             <LookupField label="Akun HPP" required value={cogsAccountId} options={costAccounts} onChange={touch(setCogsAccountId)} placeholder="Cari/Pilih akun beban…" />
           </> : (
-            <p className="modal-note sm:col-span-2">Barang non-persediaan dan jasa memakai akun pendapatan serta beban dari mapping akun sistem, jadi tidak perlu akun persediaan sendiri.</p>
+            <p className="modal-note sm:col-span-2">Jasa dan barang tanpa stok memakai Akun Otomatis di Pengaturan, jadi tidak ada yang perlu diisi di sini.</p>
           )}
         </div>
       )}

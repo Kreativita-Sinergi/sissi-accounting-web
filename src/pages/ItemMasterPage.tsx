@@ -29,7 +29,7 @@ export function ItemMasterPage({ kind, accounts, onNotice }: { kind: Kind; accou
   const status = useConfirm<Row>()
   const removal = useConfirm<Row>()
 
-  const label = kind === 'category' ? 'Kategori Barang' : 'Merek Barang'
+  const label = kind === 'category' ? 'Kategori barang' : 'Merek barang'
 
   async function refresh() {
     setRows(kind === 'category' ? await listItemCategories() : await listItemBrands())
@@ -73,8 +73,8 @@ export function ItemMasterPage({ kind, accounts, onNotice }: { kind: Kind; accou
   const columns: Array<ListColumn<Row>> = kind === 'category'
     ? [
       { key: 'name', header: 'Nama', sortValue: (row) => row.name, cell: (row) => <strong>{row.name}</strong> },
-      { key: 'parent', header: 'Sub Kategori dari', cell: (row) => isCategory(row) ? categoryName(row.parent_id) : '—' },
-      { key: 'default', header: 'Kategori Default', cell: (row) => isCategory(row) && row.is_default ? 'Ya' : '—' },
+      { key: 'parent', header: 'Bagian dari', cell: (row) => isCategory(row) ? categoryName(row.parent_id) : '—' },
+      { key: 'default', header: 'Terpilih otomatis', cell: (row) => isCategory(row) && row.is_default ? 'Ya' : '—' },
       { key: 'inventory', header: 'Akun Persediaan', optional: true, cell: (row) => isCategory(row) ? accountName(row.inventory_account_id) : '—' },
       { key: 'sales', header: 'Akun Penjualan', optional: true, cell: (row) => isCategory(row) ? accountName(row.sales_account_id) : '—' },
       { key: 'status', header: 'Status', width: '110px', cell: (row) => <StatusPill active={row.is_active} /> },
@@ -87,11 +87,10 @@ export function ItemMasterPage({ kind, accounts, onNotice }: { kind: Kind; accou
   return (
     <section>
       <PageHeader
-        eyebrow="PERSEDIAAN"
         title={label}
         description={kind === 'category'
-          ? 'Pengelompokan barang beserta akun default yang diwarisi barang di dalamnya.'
-          : 'Merek barang untuk pengelompokan dan filter daftar barang.'}
+          ? 'Kelompok barang. Barang baru mengikuti akun yang diatur di kategorinya.'
+          : 'Merek untuk mengelompokkan dan menyaring daftar barang.'}
       />
       <ListView
         storageKey={`item-${kind}`}
@@ -103,7 +102,7 @@ export function ItemMasterPage({ kind, accounts, onNotice }: { kind: Kind; accou
         onSearch={setSearch}
         searchPlaceholder={`Cari ${label.toLowerCase()}`}
         onCreate={() => { setEditor({ row: null }); setFormError(null) }}
-        createLabel="Data Baru"
+        createLabel={`Tambah ${label.toLowerCase().split(' ')[0]}`}
         onRefresh={() => void refresh()}
         onPrint={() => window.print()}
         empty={`Belum ada ${label.toLowerCase()}.`}
@@ -118,11 +117,10 @@ export function ItemMasterPage({ kind, accounts, onNotice }: { kind: Kind; accou
       <FormModal
         open={editor !== null}
         formKey={editing?.id ?? 'new'}
-        eyebrow={label.toUpperCase()}
         title={editing ? `Ubah ${label.toLowerCase()} ${editing.name}` : `${label} baru`}
         description={kind === 'category'
-          ? 'Akun pada kategori dipakai sebagai default barang baru di kategori ini.'
-          : 'Merek hanya menyimpan nama, sama seperti Accurate.'}
+          ? 'Barang baru di kategori ini memakai akun yang dipilih di sini.'
+          : 'Cukup isi nama mereknya.'}
         submitLabel={editing ? 'Simpan perubahan' : 'Simpan'}
         busy={saving}
         error={formError}
@@ -133,16 +131,16 @@ export function ItemMasterPage({ kind, accounts, onNotice }: { kind: Kind; accou
         {kind === 'category' && <>
           <label className="check-row text-[11px]">
             <input type="checkbox" name="is_default" defaultChecked={editing && isCategory(editing) ? editing.is_default : false} />
-            Jadikan kategori default
+            Pilih kategori ini otomatis untuk barang baru
           </label>
-          <label>Sub kategori dari
+          <label>Bagian dari
             <select name="parent_id" defaultValue={editing && isCategory(editing) ? editing.parent_id ?? '' : ''}>
-              <option value="">Tanpa induk</option>
+              <option value="">Berdiri sendiri</option>
               {rows.filter((row) => row.id !== editing?.id).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
             </select>
           </label>
           <fieldset>
-            <legend>Akun default</legend>
+            <legend>Akun untuk barang di kategori ini</legend>
             <label>Akun persediaan
               <select name="inventory_account_id" defaultValue={editing && isCategory(editing) ? editing.inventory_account_id ?? '' : ''}>
                 <option value="">Tidak diatur</option>
@@ -191,7 +189,7 @@ export function ItemMasterPage({ kind, accounts, onNotice }: { kind: Kind; accou
           await (kind === 'category' ? deleteItemCategory(row.id) : deleteItemBrand(row.id))
           await refresh()
         })}
-        description={<><strong>{removal.target?.name}</strong> akan dihapus. Penghapusan ditolak jika masih dipakai barang atau menjadi induk kategori lain.</>}
+        description={<><strong>{removal.target?.name}</strong> akan dihapus. Penghapusan ditolak jika masih dipakai barang atau punya sub-kategori.</>}
       />
     </section>
   )

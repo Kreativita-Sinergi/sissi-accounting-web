@@ -39,7 +39,6 @@ export function NotificationsPage({ onNavigate }: { onNavigate: (key: PageKey) =
   return (
     <section>
       <PageHeader
-        eyebrow="Sistem"
         title="Notifikasi"
         description={`Hal yang perlu ditindaklanjuti dari ${RETENTION_DAYS} hari terakhir, dirangkum dari antrean persetujuan, dokumen jatuh tempo, persediaan, undangan tim, dan persiapan data.`}
         action={
@@ -80,8 +79,7 @@ export function NotificationsPage({ onNavigate }: { onNavigate: (key: PageKey) =
       </div>
 
       <p className="mt-3 text-[11px] text-[color:var(--fg-subtle)]">
-        Notifikasi dihitung ulang dari data terkini setiap halaman dimuat dan setiap ada jurnal baru. Kejadian yang lebih tua dari {RETENTION_DAYS} hari — approval, draf, undangan — tidak lagi
-        ditampilkan. Dokumen lewat jatuh tempo, stok bermasalah, dan langkah persiapan tetap ditampilkan selama belum diberesi, setua apa pun. Tanda “sudah dibaca” tersimpan di peramban ini saja.
+        Yang belum beres, seperti jatuh tempo dan stok, tetap tampil sampai selesai. Kejadian lain hilang setelah {RETENTION_DAYS} hari. Tanda “sudah dibaca” hanya berlaku di perangkat ini.
       </p>
     </section>
   )

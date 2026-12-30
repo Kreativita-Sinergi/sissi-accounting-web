@@ -7,6 +7,10 @@ import { Badge, PageHeader, MoneyInput } from '../components/ui'
 import { AddButton, DataTable, TablePanel, type Column } from '../components/DataTable'
 import { ConfirmDialog, FormModal, messageOf, useConfirm } from '../components/Modal'
 import { amount } from './ReportsPage'
+import { localToday } from '../lib/period'
+import { formatDate, formatMinor } from '../lib/money'
+import { assetStatusLabel, depreciationMethodLabel, paymentMethodLabel, paymentStatusLabel, sourceTypeLabel } from '../lib/labels'
+import { Icon } from '../components/Icon'
 
 const paymentMethods = ['CASH', 'BANK', 'QRIS', 'DEBIT_CARD', 'CREDIT_CARD', 'E_WALLET']
 
@@ -15,9 +19,8 @@ type RegisterRow = FixedAssetRegisterReport['rows'][number]
 /** Kartu yang dibuat dari jurnal yang sudah ada: faktur pemasok atau reklasifikasi lama. */
 type LinkTarget = { kind: 'invoice'; source: FixedAssetInvoiceSource } | { kind: 'journal'; source: FixedAssetJournalSource }
 
-const methodLabels: Record<string, string> = { STRAIGHT_LINE: 'Garis lurus', DOUBLE_DECLINING: 'Saldo menurun berganda' }
+const methods = ['STRAIGHT_LINE', 'DOUBLE_DECLINING']
 const sourceLabels: Record<FixedAssetSourceKind, string> = { DIRECT: 'Beli tunai', PURCHASE_INVOICE: 'Faktur pemasok', JOURNAL: 'Jurnal lama' }
-const paymentLabels: Record<string, string> = { OPEN: 'Belum dibayar', PARTIALLY_PAID: 'Dibayar sebagian', PAID: 'Lunas', VOID: 'Batal' }
 
 /** cardInput membaca rincian kartu yang sama untuk semua jalur perolehan. */
 function cardInput(values: FormData): AssetCardInput {
@@ -33,8 +36,8 @@ function cardInput(values: FormData): AssetCardInput {
   }
 }
 
-export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNotice: (message: string) => void }) {
-  const today = new Date().toISOString().slice(0, 10)
+export function AssetsPage({ accounts, scale, onNotice }: { accounts: Account[]; scale: number; onNotice: (message: string) => void }) {
+  const today = localToday()
   const [assets, setAssets] = useState<FixedAsset[]>([])
   const [register, setRegister] = useState<FixedAssetRegisterReport | null>(null)
   const [disposals, setDisposals] = useState<AssetDisposal[]>([])
@@ -125,28 +128,27 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
       cell: (row) => <>
         <strong>{row.name}</strong>
         <small className="block">
-          Diperoleh {row.acquisition_date}{row.in_service_date !== row.acquisition_date && ` · siap digunakan ${row.in_service_date}`}
-          {row.last_depreciation_period && ` · penyusutan terakhir ${row.last_depreciation_period}`}
+          Dibeli {formatDate(row.acquisition_date)}{row.in_service_date !== row.acquisition_date && `, dipakai mulai ${formatDate(row.in_service_date)}`}
         </small>
-        {row.acquisition_source && <small className="block">{sourceLabels[row.acquisition_source]}</small>}
+        <small className="block">{row.last_depreciation_period ? `Terakhir disusutkan ${formatDate(row.last_depreciation_period)}` : 'Belum pernah disusutkan'}{row.acquisition_source && `, dari ${sourceLabels[row.acquisition_source].toLowerCase()}`}</small>
       </>,
     },
-    { header: 'Metode', cell: (row) => <span className="type-tag">{row.depreciation_method}</span> },
+    { header: 'Metode', cell: (row) => depreciationMethodLabel(row.depreciation_method) },
     {
       header: 'Umur manfaat',
       cell: (row) => <>
-        <span className="mono">{row.useful_life_months} bln</span>
-        <small className="block">{row.depreciated_periods > 0 ? `terpakai ${row.depreciated_periods} · sisa ${row.remaining_life_months} bln` : 'belum disusutkan'}</small>
+        <span className="mono">{row.useful_life_months} bulan</span>
+        <small className="block">{`Sisa ${row.remaining_life_months} bulan`}</small>
       </>,
     },
-    { header: 'Status', cell: (row) => <><Badge tone={row.status === 'ACTIVE' ? 'success' : 'neutral'}>{row.status}</Badge>{row.status === 'DISPOSED' && <small className="block">Nilai historis sebelum pelepasan</small>}</> },
+    { header: 'Status', cell: (row) => <><Badge tone={row.status === 'ACTIVE' ? 'success' : 'neutral'}>{assetStatusLabel(row.status)}</Badge>{row.status === 'DISPOSED' && <small className="block">Nilai sebelum dilepas</small>}</> },
     { header: 'Perolehan', align: 'right', className: 'mono', cell: (row) => amount(row.acquisition) },
-    { header: 'Akumulasi', align: 'right', className: 'mono', cell: (row) => amount(row.accumulated_depreciation) },
+    { header: 'Penyusutan', align: 'right', className: 'mono', cell: (row) => amount(row.accumulated_depreciation) },
     { header: 'Nilai buku', align: 'right', className: 'mono', cell: (row) => amount(row.book_value) },
   ]
 
   const disposalColumns: Array<Column<AssetDisposal>> = [
-    { header: 'Tanggal', cell: (disposal) => disposal.disposal_date.slice(0, 10) },
+    { header: 'Tanggal', cell: (disposal) => formatDate(disposal.disposal_date) },
     {
       header: 'Aset',
       cell: (disposal) => {
@@ -154,24 +156,24 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
         return asset ? `${asset.code} · ${asset.name}` : disposal.fixed_asset_id.slice(0, 8)
       },
     },
-    { header: 'Hasil', align: 'right', className: 'mono', cell: (disposal) => disposal.proceeds_minor.toLocaleString('id-ID') },
-    { header: 'Nilai buku', align: 'right', className: 'mono', cell: (disposal) => disposal.carrying_minor.toLocaleString('id-ID') },
+    { header: 'Hasil', align: 'right', className: 'mono', cell: (disposal) => formatMinor(disposal.proceeds_minor, scale) },
+    { header: 'Nilai buku', align: 'right', className: 'mono', cell: (disposal) => formatMinor(disposal.carrying_minor, scale) },
     {
       header: 'Laba/rugi',
       align: 'right',
       className: 'mono',
-      cell: (disposal) => <span className={disposal.result_minor < 0 ? 'text-orange-700' : 'text-emerald-700'}>{disposal.result_minor.toLocaleString('id-ID')}</span>,
+      cell: (disposal) => <span className={disposal.result_minor < 0 ? 'text-orange-700' : 'text-emerald-700'}>{formatMinor(disposal.result_minor, scale)}</span>,
     },
   ]
 
   const invoiceColumns: Array<Column<FixedAssetInvoiceSource>> = [
-    { header: 'Faktur', cell: (source) => <><strong className="mono">{source.document_number}</strong><small className="block">{source.document_date.slice(0, 10)}{source.contact_name && ` · ${source.contact_name}`}</small></> },
+    { header: 'Faktur', cell: (source) => <><strong className="mono">{source.document_number}</strong><small className="block">{formatDate(source.document_date)}{source.contact_name && ` · ${source.contact_name}`}</small></> },
     { header: 'Baris aset', cell: (source) => <>{source.description}<small className="block">{source.asset_account_code} · {source.asset_account_name}</small></> },
     { header: 'Nilai', align: 'right', className: 'mono', cell: (source) => amount(source.amount) },
     {
       header: 'Pelunasan',
       cell: (source) => <>
-        <Badge tone={source.payment_status === 'PAID' ? 'success' : 'warning'}>{paymentLabels[source.payment_status ?? ''] ?? source.payment_status ?? '—'}</Badge>
+        <Badge tone={source.payment_status === 'PAID' ? 'success' : 'warning'}>{paymentStatusLabel(source.payment_status)}</Badge>
         {source.payment_status !== 'PAID' && source.outstanding && <small className="block">Sisa {amount(source.outstanding)}</small>}
       </>,
     },
@@ -179,7 +181,7 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
   ]
 
   const journalColumns: Array<Column<FixedAssetJournalSource>> = [
-    { header: 'Jurnal', cell: (source) => <><strong className="mono">{source.journal_number}</strong><small className="block">{source.transaction_date.slice(0, 10)} · {source.source_type}</small></> },
+    { header: 'Jurnal', cell: (source) => <><strong className="mono">{source.journal_number}</strong><small className="block">{formatDate(source.transaction_date)}, {sourceTypeLabel(source.source_type)}</small></> },
     { header: 'Keterangan', cell: (source) => source.description },
     { header: 'Akun aset', cell: (source) => `${source.asset_account_code} · ${source.asset_account_name}` },
     { header: 'Belum terdaftar', align: 'right', className: 'mono', cell: (source) => amount(source.available) },
@@ -234,18 +236,17 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
   return (
     <section>
       <PageHeader
-        eyebrow="ASET TETAP"
         title="Aset tetap"
-        description="Beli lewat Faktur Pembelian dengan baris Aset Tetap, lalu lengkapi kartunya di sini. Penyusutan dimulai sejak aset siap digunakan, bukan sejak dilunasi."
+        description="Barang yang dipakai lebih dari setahun, seperti kendaraan dan mesin, beserta penyusutannya."
         action={<AddButton onClick={() => { setAcquireOpen(true); setFormError(null) }} disabled={missingAccounts} title={missingHint}>Catat aset beli tunai</AddButton>}
       />
 
-      {missingAccounts && !loading && <p className="modal-note" role="status">{missingHint}</p>}
+      {missingAccounts && !loading && <p className="notice is-warning" role="status"><Icon name="warning" /><span>{missingHint}</span></p>}
 
       {invoiceSources.length > 0 && (
         <TablePanel
           title="Aset dari faktur pembelian"
-          description="Faktur sudah memposting Debit Aset / Kredit Utang dan pembayarannya melunasi utang. Membuat kartu hanya melengkapi rincian aset tanpa jurnal baru."
+          description="Jurnalnya sudah dibuat dari faktur. Buat kartunya supaya aset bisa disusutkan."
           badge={pendingInvoices > 0 ? `${pendingInvoices} menunggu kartu` : 'Semua terdaftar'}
           badgeTone={pendingInvoices > 0 ? 'warning' : 'success'}
         >
@@ -262,7 +263,7 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
       {journalSources.length > 0 && (
         <TablePanel
           title="Jurnal aset yang belum punya kartu"
-          description="Untuk transaksi lama yang sudah direklasifikasi manual ke akun aset (mis. Debit Peralatan / Kredit Beban). Menghubungkan tidak membuat jurnal perolehan atau pembayaran baru."
+          description="Pembelian aset yang dicatat lewat jurnal. Menghubungkannya tidak membuat jurnal baru."
           badge={`${journalSources.length} jurnal`}
           badgeTone="warning"
         >
@@ -278,11 +279,8 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
 
       <TablePanel
         title="Daftar aset"
-        description="Nilai buku sudah memperhitungkan revaluasi dan penurunan nilai."
+        description="Nilai buku adalah harga beli dikurangi penyusutan."
         badge={`${assets.length} aset`}
-        badgeTone="info"
-        className="!mt-0"
-        action={<AddButton onClick={() => { setAcquireOpen(true); setFormError(null) }} disabled={missingAccounts} title={missingHint}>Catat aset beli tunai</AddButton>}
       >
         <DataTable
           columns={columns}
@@ -293,13 +291,13 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
           empty="Belum ada aset tetap."
           rowActions={[
             { label: 'Jalankan penyusutan', icon: 'refresh', onSelect: depreciation.open, when: (row) => row.status === 'ACTIVE' },
-            { label: 'Ubah umur & estimasi', icon: 'edit', onSelect: openEstimate, when: (row) => row.status !== 'DISPOSED' },
+            { label: 'Ubah umur manfaat', icon: 'edit', onSelect: openEstimate, when: (row) => row.status !== 'DISPOSED' },
             { label: 'Penilaian ulang', icon: 'edit', onSelect: (row) => { setRevaluing(row); setRevaluationType('REVALUATION'); setFormError(null) }, when: (row) => row.status === 'ACTIVE' },
             { label: 'Lepas aset', icon: 'trash', danger: true, onSelect: (row) => { setDisposing(row); setFormError(null) }, when: (row) => row.status === 'ACTIVE' },
           ]}
           footer={register && (
             <tfoot><tr>
-              <th colSpan={5}>Total aset yang masih diakui</th>
+              <th colSpan={5}>Total aset yang masih dipakai</th>
               <th className="number">{amount(register.total_acquisition)}</th>
               <th className="number">{amount(register.total_accumulated_depreciation)}</th>
               <th className="number">{amount(register.total_book_value)}</th>
@@ -312,7 +310,7 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
       {reconciliation.length > 0 && (
         <TablePanel
           title="Cocokkan dengan buku besar"
-          description="Saldo akun aset di buku besar dibanding harga perolehan di register. Selisih berarti ada biaya aset yang belum punya kartu atau kartu tanpa jurnal."
+          description="Selisih berarti ada aset yang belum punya kartu, atau kartu yang belum punya jurnal."
           badge={unreconciled.length === 0 ? 'Cocok' : `${unreconciled.length} akun selisih`}
           badgeTone={unreconciled.length === 0 ? 'success' : 'warning'}
         >
@@ -320,7 +318,7 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
             columns={[
               { header: 'Akun', cell: (row) => `${row.account_code} · ${row.account_name}` },
               { header: 'Buku besar', align: 'right', className: 'mono', cell: (row) => amount(row.ledger) },
-              { header: 'Register', align: 'right', className: 'mono', cell: (row) => amount(row.register) },
+              { header: 'Kartu aset', align: 'right', className: 'mono', cell: (row) => amount(row.register) },
               { header: 'Selisih', align: 'right', className: 'mono', cell: (row) => <span className={Number(row.difference) !== 0 ? 'text-orange-700' : undefined}>{amount(row.difference)}</span> },
             ]}
             rows={reconciliation}
@@ -331,7 +329,7 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
       )}
 
       {disposals.length > 0 && (
-        <TablePanel title="Riwayat pelepasan" description="Selisih hasil penjualan terhadap nilai buku menjadi laba atau rugi." badge={`${disposals.length} pelepasan`}>
+        <TablePanel title="Riwayat pelepasan" description="Selisih harga jual dan nilai buku dicatat sebagai laba atau rugi." badge={`${disposals.length} pelepasan`}>
           <DataTable columns={disposalColumns} rows={disposals} keyOf={(disposal) => disposal.id} empty="Belum ada pelepasan aset." />
         </TablePanel>
       )}
@@ -341,9 +339,8 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
         open={acquireOpen}
         formKey="acquire"
         size="lg"
-        eyebrow="PEROLEHAN"
         title="Catat aset beli tunai"
-        description="Untuk aset yang dibayar langsung tanpa faktur pemasok: membentuk jurnal Debit Aset / Kredit Kas atau Bank. Pembelian lewat faktur jangan dicatat di sini — tambahkan baris Aset Tetap pada Faktur Pembelian, lalu buat kartunya dari daftar di halaman ini."
+        description="Untuk aset yang dibayar langsung. Kalau belinya lewat faktur, buat Faktur Pembelian dengan baris Aset Tetap, lalu lengkapi kartunya di halaman ini."
         submitLabel="Catat aset"
         busy={saving}
         error={formError}
@@ -363,7 +360,7 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
         <div className="form-row">
           <label>Tanggal perolehan<input type="date" name="acquisition_date" defaultValue={today} required /></label>
           <label>Harga perolehan<MoneyInput name="acquisition_amount" required /></label>
-          <label>Dibayar dari<select name="payment_method">{paymentMethods.map((method) => <option key={method}>{method}</option>)}</select></label>
+          <label>Dibayar dari<select name="payment_method">{paymentMethods.map((method) => <option key={method} value={method}>{paymentMethodLabel(method)}</option>)}</select></label>
         </div>
         {cardFields('', today)}
         <fieldset>
@@ -380,13 +377,12 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
         open={linking !== null}
         formKey={linking ? `${linking.kind}:${linking.kind === 'invoice' ? linking.source.line_id : `${linking.source.journal_entry_id}:${linking.source.asset_account_id}`}` : 'link'}
         size="lg"
-        eyebrow={linking?.kind === 'invoice' ? 'KARTU DARI FAKTUR' : 'HUBUNGKAN JURNAL LAMA'}
         title={linking?.kind === 'invoice' ? `Kartu aset untuk ${linking.source.document_number}` : `Kartu aset untuk jurnal ${linking?.source.journal_number ?? ''}`}
         description={linking && <>
           {linking.kind === 'invoice'
             ? <>Harga perolehan {amount(linking.source.amount)} dan akun {linking.source.asset_account_code} · {linking.source.asset_account_name} diambil dari faktur.</>
             : <>Jurnal ini sudah mendebit {linking.source.asset_account_code} · {linking.source.asset_account_name} sebesar {amount(linking.source.available)} yang belum terdaftar.</>}
-          {' '}Kartu hanya melengkapi rincian aset; tidak ada jurnal perolehan atau pembayaran baru.
+          {' '}Tidak ada jurnal baru yang dibuat.
         </>}
         submitLabel={linking?.kind === 'invoice' ? 'Buat kartu aset' : 'Hubungkan ke kartu aset'}
         busy={saving}
@@ -405,7 +401,7 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
                 amount: String(values.get('amount') ?? ''),
                 acquisition_date: String(values.get('acquisition_date') ?? ''),
               }),
-            'Kartu aset dibuat tanpa jurnal baru.',
+            'Kartu aset dibuat.',
             () => setLinking(null),
           )
         }}
@@ -421,17 +417,16 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
           <legend>Akun penyusutan</legend>
           <div className="form-row">{depreciationAccountFields()}</div>
         </fieldset>
-        <p className="modal-note">Penyusutan baru dapat dijalankan mulai tanggal siap digunakan (IAS 16), terlepas dari kapan utangnya dilunasi.</p>
+        <p className="modal-note">Penyusutan dihitung sejak tanggal siap digunakan, walaupun fakturnya belum lunas.</p>
       </FormModal>
 
       {/* ---- Estimate change modal ---- */}
       <FormModal
         open={estimating !== null}
         formKey={estimating?.asset_id ?? 'estimate'}
-        eyebrow="UBAH ESTIMASI"
-        title={`Umur manfaat ${estimating?.code ?? ''}`}
-        description={estimating ? `${estimating.name} · siap digunakan ${estimating.in_service_date} · sudah disusutkan ${estimating.depreciated_periods} bulan (${amount(estimating.accumulated_depreciation)}).` : undefined}
-        submitLabel="Simpan estimasi"
+        title={`Ubah umur manfaat ${estimating?.code ?? ''}`}
+        description={estimating ? `${estimating.name} dipakai sejak ${formatDate(estimating.in_service_date)} dan sudah disusutkan ${estimating.depreciated_periods} bulan (${amount(estimating.accumulated_depreciation)}).` : undefined}
+        submitLabel="Simpan umur manfaat"
         busy={saving}
         error={formError}
         onClose={() => setEstimating(null)}
@@ -444,7 +439,7 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
               depreciation_method: estimateMethod,
               note: String(values.get('note') || ''),
             }),
-            'Estimasi aset diperbarui. Penyusutan berikutnya memakai umur baru.',
+            'Umur manfaat diperbarui dan dipakai mulai penyusutan berikutnya.',
             () => setEstimating(null),
           )
         }}
@@ -456,22 +451,21 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
           <label>Nilai residu<MoneyInput value={estimateResidual} onChange={setEstimateResidual} /></label>
           <label>Metode
             <select value={estimateMethod} onChange={(event) => setEstimateMethod(event.target.value)}>
-              {Object.entries(methodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {methods.map((value) => <option key={value} value={value}>{depreciationMethodLabel(value)}</option>)}
             </select>
           </label>
         </div>
-        <label>Alasan perubahan<input name="note" placeholder="mis. hasil evaluasi umur ekonomis 2026" /></label>
+        <label>Alasan perubahan<input name="note" placeholder="Misalnya: hasil pemeriksaan tahun ini" /></label>
         {estimatePreview && estimateMethod === 'STRAIGHT_LINE' && (
-          <p className="modal-note">Sisa {amount(String(estimatePreview.spread))} disusutkan selama {estimatePreview.months} bulan ≈ {amount(String(estimatePreview.monthly))} per bulan.</p>
+          <p className="modal-note">Sisa {amount(String(estimatePreview.spread))} disusutkan selama {estimatePreview.months} bulan, sekitar {amount(String(estimatePreview.monthly))} per bulan.</p>
         )}
-        <p className="modal-note">Umur dihitung total sejak tanggal siap digunakan, termasuk bulan yang sudah disusutkan. Perubahan berlaku ke depan: penyusutan yang sudah dijurnal tidak diubah dan tidak ada jurnal baru saat disimpan.</p>
+        <p className="modal-note">Isi umur total sejak aset dipakai, termasuk bulan yang sudah disusutkan. Penyusutan yang sudah dijurnal tidak berubah.</p>
       </FormModal>
 
       {/* ---- Revaluation modal ---- */}
       <FormModal
         open={revaluing !== null}
         formKey={revaluing?.asset_id ?? 'revalue'}
-        eyebrow="PENILAIAN ULANG"
         title={`Penilaian ulang ${revaluing?.code ?? ''}`}
         description={revaluing ? `Nilai buku saat ini ${amount(revaluing.book_value)}.` : undefined}
         submitLabel="Catat penilaian ulang"
@@ -512,7 +506,6 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
       <FormModal
         open={disposing !== null}
         formKey={disposing?.asset_id ?? 'dispose'}
-        eyebrow="PELEPASAN"
         title={`Lepas aset ${disposing?.code ?? ''}`}
         description={disposing ? `Selisih hasil penjualan terhadap nilai buku ${amount(disposing.book_value)} diakui sebagai laba atau rugi.` : undefined}
         submitLabel="Lepas aset"
@@ -537,7 +530,7 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
         <div className="form-row">
           <label>Tanggal<input type="date" name="disposal_date" defaultValue={today} required /></label>
           <label>Hasil penjualan<MoneyInput name="proceeds_amount" defaultValue="0" /></label>
-          <label>Diterima di<select name="payment_method">{paymentMethods.map((method) => <option key={method}>{method}</option>)}</select></label>
+          <label>Diterima di<select name="payment_method">{paymentMethods.map((method) => <option key={method} value={method}>{paymentMethodLabel(method)}</option>)}</select></label>
         </div>
         <label>Akun laba/rugi pelepasan
           <select name="gain_loss_account_id" required>{resultAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}</select>
@@ -555,8 +548,8 @@ export function AssetsPage({ accounts, onNotice }: { accounts: Account[]; onNoti
         onClose={depreciation.close}
         onConfirm={() => depreciation.run((row) => depreciateAsset(row.asset_id, periodDate).then(refresh))}
         description={<>
-          Penyusutan <strong>{depreciation.target?.code} · {depreciation.target?.name}</strong> akan diposting sebagai jurnal satu bulan penuh dan tidak dapat dibatalkan.
-          {depreciation.target && <> Aset siap digunakan sejak {depreciation.target.in_service_date}.</>}
+          Penyusutan <strong>{depreciation.target?.code} · {depreciation.target?.name}</strong> dijurnal untuk satu bulan penuh dan tidak bisa dibatalkan.
+          {depreciation.target && <> Aset dipakai sejak {formatDate(depreciation.target.in_service_date)}.</>}
           <label className="mt-3 block">Tanggal periode<input type="date" value={periodDate} min={depreciation.target?.in_service_date} onChange={(event) => setPeriodDate(event.target.value)} /></label>
         </>}
       />

@@ -12,11 +12,11 @@ import { toAccountOptions } from '../lib/accounts'
 import { useWriteAccess } from '../lib/rbac'
 import { signedTotals } from '../lib/journal'
 import { CancelledJournalFilter, useShowCancelledJournals } from '../components/CancelledJournalFilter'
+import { DateRange } from '../components/DateRange'
+import { localToday as today, monthStart } from '../lib/period'
 
 const emptyLine = (): JournalLineInput => ({ account_id: '', description: '', debit: '0', credit: '0' })
 
-const today = () => new Date().toISOString().slice(0, 10)
-const monthStart = () => `${new Date().toISOString().slice(0, 7)}-01`
 
 /**
  * Hanya jurnal manual dan saldo awal (`MJ-…`) yang boleh dibatalkan dari sini.
@@ -145,9 +145,8 @@ export function JournalPage({ accounts, scale, onSubmit }: {
   return (
     <section>
       <PageHeader
-        eyebrow="DOUBLE ENTRY"
         title="Jurnal umum"
-        description="Semua jurnal yang sudah diposting — baik dari jurnal manual maupun dari modul lain seperti Kas Masuk, Kas Keluar, dan faktur. Jurnal manual dan saldo awal dapat dihapus lewat menu aksi oleh peran yang berwenang."
+        description="Semua jurnal yang sudah diposting, termasuk dari kas, faktur, dan persediaan. Jurnal manual bisa diubah atau dihapus lewat tombol titik tiga di barisnya."
         action={<Badge tone="info">{visible.length} jurnal</Badge>}
       />
       <ListView
@@ -158,7 +157,7 @@ export function JournalPage({ accounts, scale, onSubmit }: {
         loading={loading}
         search={search}
         onSearch={setSearch}
-        searchPlaceholder="Cari nomor jurnal, keterangan, atau akun"
+        searchPlaceholder="Cari nomor, keterangan, atau akun"
         onCreate={() => setView('form')}
         createLabel="Jurnal baru"
         onRefresh={() => void load()}
@@ -182,12 +181,10 @@ export function JournalPage({ accounts, scale, onSubmit }: {
         onRowOpen={setDetail}
         empty={error ?? 'Belum ada jurnal yang diposting pada rentang tanggal ini.'}
         extraToolbar={
-          <span className="flex items-center gap-1.5">
-            <input type="date" value={start} onChange={(event) => setStart(event.target.value)} className="!min-h-8 !w-36" aria-label="Tanggal awal" />
-            <span className="text-[11px] text-[color:var(--fg-muted)]">s/d</span>
-            <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} className="!min-h-8 !w-36" aria-label="Tanggal akhir" />
+          <>
+            <DateRange start={start} end={end} onStart={setStart} onEnd={setEnd} />
             <CancelledJournalFilter checked={showCancelled} onChange={setShowCancelled} />
-          </span>
+          </>
         }
       />
 
@@ -212,7 +209,7 @@ export function JournalPage({ accounts, scale, onSubmit }: {
         onConfirm={() => reversal.run(async (journal) => {
           await reverseJournal(journal.id, {
             date: journal.transaction_date,
-            description: `Pembatalan ${journal.number}${journal.description ? ` — ${journal.description}` : ''}`,
+            description: `Pembatalan ${journal.number}${journal.description ? `: ${journal.description}` : ''}`,
           })
           await load()
         })}
@@ -241,7 +238,6 @@ function JournalDetail({ journal, scale, onClose, onReverse, onEdit }: {
     <Modal
       open
       size="lg"
-      eyebrow="JURNAL UMUM"
       title={journal.number}
       description={`${formatDate(journal.transaction_date)} · sudah diposting ke buku besar`}
       onClose={onClose}
@@ -353,7 +349,6 @@ function JournalForm({ accounts, editing, onCancel, onSubmit }: {
   return (
     <section>
       <PageHeader
-        eyebrow="DOUBLE ENTRY"
         title={editing ? `Ubah jurnal ${editing.number}` : 'Jurnal manual'}
         description={editing
           ? 'Jurnal lama akan dibatalkan dan jurnal penggantinya diposting dalam satu langkah, sehingga saldo akun langsung mengikuti isian di bawah ini.'
@@ -376,7 +371,7 @@ function JournalForm({ accounts, editing, onCancel, onSubmit }: {
                 searchPlaceholder="Ketik kode atau nama akun…"
                 ariaLabel={`Akun baris ${index + 1}`}
               />
-              <input value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} placeholder="Keterangan baris" />
+              <input aria-label="Keterangan baris" value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} placeholder="Keterangan baris" />
               <MoneyInput aria-label={`Debit baris ${index + 1}`} value={line.debit} onChange={(value) => updateLine(index, { debit: value })} />
               <MoneyInput aria-label={`Kredit baris ${index + 1}`} value={line.credit} onChange={(value) => updateLine(index, { credit: value })} />
               <button className="line-remove" type="button" aria-label={`Hapus baris ${index + 1}`} disabled={lines.length <= 2} onClick={() => setLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>×</button>

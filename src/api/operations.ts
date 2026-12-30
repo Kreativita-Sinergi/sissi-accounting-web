@@ -69,6 +69,7 @@ export const createInvitation = (input: { email: string; role_code: string }) =>
 export const listMembers = () => data<OrganizationMember[]>(api.get('/organization/members'))
 export const setMemberActive = (id: string, active: boolean) => data(api.patch(`/organization/members/${id}/status`, { active }))
 export const setMemberRole = (id: string, roleCode: string) => data(api.patch(`/organization/members/${id}/role`, { role_code: roleCode }))
+export const createMemberPasswordReset = (id: string) => data<{ email: string; reset_token: string; expires_at: string }>(api.post(`/organization/members/${id}/password-reset`))
 export const listRoles = () => data<OrganizationRole[]>(api.get('/organization/roles'))
 export const listAccessRules = () => data<AccessRule[]>(api.get('/organization/access-rules'))
 export const myAccessRules = () => data<{ role_code: string; rules: AccessRule[] }>(api.get('/organization/my-access'))

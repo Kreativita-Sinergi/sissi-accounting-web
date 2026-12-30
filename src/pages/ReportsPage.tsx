@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getReport } from '../api/accounting'
 import {
   exportReport,
@@ -16,7 +16,7 @@ import {
 } from '../api/analytics'
 import { listItems, listWarehouses } from '../api/operations'
 import type { Item, Warehouse } from '../types/operations'
-import type { BalanceSheet, ProfitLoss, TrialBalance } from '../types/accounting'
+import type { BalanceSheet, ProfitLoss, StatementRow, TrialBalance } from '../types/accounting'
 import type {
   AssetDepreciationReport,
   CashFlowIndirectReport,
@@ -27,8 +27,16 @@ import type {
   PartnerTurnoverReport,
   StockCardReport,
 } from '../types/reports'
-import { Badge, Button, EmptyState, PageHeader } from '../components/ui'
+import { Badge, Button, EmptyState, PageHeader, cx } from '../components/ui'
 import { CancelledJournalFilter, useShowCancelledJournals } from '../components/CancelledJournalFilter'
+import { TablePanel } from '../components/DataTable'
+import { DateRange } from '../components/DateRange'
+import { LookupField } from '../components/FormShell'
+import { Icon } from '../components/Icon'
+import { messageOf } from '../components/Modal'
+import { assetStatusLabel, depreciationMethodLabel, movementLabel } from '../lib/labels'
+import { localToday } from '../lib/period'
+import { formatDate } from '../lib/money'
 
 type ReportKey =
   | 'profit-loss' | 'balance-sheet' | 'trial-balance' | 'cash-flow-indirect' | 'general-ledger'
@@ -72,7 +80,7 @@ const windowedReports = new Set<ReportKey>([
 
 export function ReportsPage() {
   const [showCancelled, setShowCancelled] = useShowCancelledJournals()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localToday()
   const [report, setReport] = useState<ReportKey>('profit-loss')
   const [startDate, setStartDate] = useState(`${today.slice(0, 8)}01`)
   const [endDate, setEndDate] = useState(today)
@@ -100,7 +108,11 @@ export function ReportsPage() {
     hide_cancelled: report === 'general-ledger' ? !showCancelled : undefined,
   }), [report, startDate, endDate, itemId, warehouseId, showCancelled])
 
+  // Kartu stok baru bisa disusun setelah barangnya dipilih.
+  const blockedOnItem = report === 'stock-card' && !itemId
+
   const load = useCallback(async () => {
+    if (blockedOnItem) return
     const version = ++requestVersion.current
     setLoading(true)
     setError(null)
@@ -110,78 +122,74 @@ export function ReportsPage() {
     } catch (caught) {
       if (version !== requestVersion.current) return
       setPayload(null)
-      setError(messageOf(caught))
+      setError(messageOf(caught, 'Laporan gagal disusun.'))
     } finally {
       if (version === requestVersion.current) setLoading(false)
     }
-  }, [report, filters])
+  }, [report, filters, blockedOnItem])
 
   useEffect(() => { void load() }, [load])
-
-  const needsItem = report === 'stock-card'
-  const blockedOnItem = needsItem && !itemId
 
   return (
     <section>
       <PageHeader
-        eyebrow="LAPORAN"
-        title="Katalog laporan"
-        description="Laporan keuangan, penjualan, pembelian, persediaan, dan aset tetap. Semua angka berasal dari jurnal dan dokumen yang telah diposting."
-        action={
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(['csv', 'xlsx', 'pdf'] as const).map((format) => (
-              <Button key={format} variant="secondary" icon="download" disabled={blockedOnItem}
-                onClick={() => void exportReport(report, format, filters)}>{format.toUpperCase()}</Button>
-            ))}
-          </div>
-        }
+        title="Daftar laporan"
+        description="Angkanya diambil dari jurnal dan dokumen yang sudah diposting."
       />
 
-      <div className="mb-4 flex flex-wrap gap-3">
+      <label className="report-pick">Jenis laporan
+        <select value={report} onChange={(event) => setReport(event.target.value as typeof report)}>
+          {groups.map((group) => <optgroup key={group.label} label={group.label}>{group.items.map((item) => <option key={item.key} value={item.key}>{reportTitle(item.key)}</option>)}</optgroup>)}
+        </select>
+      </label>
+      <div className="report-nav">
         {groups.map((group) => (
           <div key={group.label}>
-            <p className="mb-1 text-[10px] font-bold tracking-[.14em] text-slate-400 uppercase">{group.label}</p>
-            <div className="tabs !mb-0">
+            <p id={`grup-${group.label}`}>{group.label}</p>
+            <div className="tabs" role="group" aria-labelledby={`grup-${group.label}`}>
               {group.items.map((item) => (
-                <button key={item.key} className={report === item.key ? 'active' : ''} onClick={() => setReport(item.key)}>{item.label}</button>
+                <button type="button" key={item.key} aria-pressed={report === item.key} className={report === item.key ? 'active' : undefined} onClick={() => setReport(item.key)}>{item.label}</button>
               ))}
             </div>
           </div>
         ))}
       </div>
 
-      <div className="panel form-panel mb-4.5">
-        <div className="form-row">
-          {windowedReports.has(report) && (
-            <label>Tanggal awal<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
-          )}
-          <label>{windowedReports.has(report) ? 'Tanggal akhir' : 'Per tanggal'}
-            <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
-          </label>
-          {(report === 'stock-card') && (
-            <label>Produk<select value={itemId} onChange={(event) => setItemId(event.target.value)}>
-              <option value="">Pilih produk</option>
-              {items.map((item) => <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>)}
-            </select></label>
-          )}
-          {(report === 'stock-card' || report === 'inventory-valuation') && (
-            <label>Gudang<select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)}>
-              <option value="">Semua gudang</option>
-              {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} · {warehouse.name}</option>)}
-            </select></label>
-          )}
+      <TablePanel
+        title={reportTitle(report)}
+        description={windowedReports.has(report) ? `${formatDate(startDate)} sampai ${formatDate(endDate)}` : `Per ${formatDate(endDate)}`}
+        className="!mt-0"
+        action={<div className="page-actions" role="group" aria-label="Unduh laporan">
+          {([['pdf', 'PDF'], ['xlsx', 'Excel'], ['csv', 'CSV']] as const).map(([format, label]) => (
+            <Button key={format} variant="secondary" icon="download" disabled={blockedOnItem} aria-label={`Unduh ${label}`}
+              onClick={() => void exportReport(report, format, filters).catch((caught) => setError(messageOf(caught, 'Laporan gagal diunduh.')))}>{label}</Button>
+          ))}
+        </div>}
+        toolbar={<>
+          {windowedReports.has(report)
+            ? <DateRange start={startDate} end={endDate} onStart={setStartDate} onEnd={setEndDate} />
+            : <label className="date-range"><span>Per tanggal</span><input type="date" value={endDate} onChange={(event) => event.target.value && setEndDate(event.target.value)} /></label>}
+          {report === 'stock-card' && <LookupField hideLabel label="Barang" value={itemId} onChange={setItemId} placeholder="Pilih barang" options={items.map((item) => ({ value: item.id, label: `${item.sku} · ${item.name}` }))} />}
+          {(report === 'stock-card' || report === 'inventory-valuation') && <LookupField hideLabel label="Gudang" value={warehouseId} onChange={setWarehouseId} placeholder="Semua gudang" options={warehouses.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` }))} />}
+          {report === 'general-ledger' && <CancelledJournalFilter checked={showCancelled} onChange={setShowCancelled} />}
+        </>}
+      >
+        <div className="report-body">
+          {blockedOnItem ? <EmptyState icon="tag">Pilih barang untuk melihat kartu stoknya.</EmptyState>
+            : loading ? <div className="loading" role="status">Menyusun laporan…</div>
+            : error ? <EmptyState icon="warning">{error}</EmptyState>
+            : <ReportBody report={report} payload={payload?.key === report ? payload.data : null} />}
         </div>
-        {report === 'general-ledger' && <CancelledJournalFilter checked={showCancelled} onChange={setShowCancelled} />}
-      </div>
-
-      <div className="panel report-panel">
-        {blockedOnItem ? <EmptyState>Pilih produk untuk menampilkan kartu stok.</EmptyState>
-          : loading ? <div className="loading" role="status">Menyusun laporan…</div>
-          : error ? <EmptyState>{error}</EmptyState>
-          : <ReportBody report={report} payload={payload?.key === report ? payload.data : null} />}
-      </div>
+      </TablePanel>
     </section>
   )
+}
+
+/** "Per barang" ada di Penjualan dan Pembelian, jadi judulnya menyebut kelompoknya. */
+function reportTitle(key: ReportKey): string {
+  const group = groups.find((candidate) => candidate.items.some((item) => item.key === key))
+  const label = group?.items.find((item) => item.key === key)?.label ?? ''
+  return label.startsWith('Per ') ? `${group?.label} ${label.toLowerCase()}` : label
 }
 
 async function fetchReport(report: ReportKey, filters: ReportFilters): Promise<unknown> {
@@ -220,30 +228,47 @@ function ReportBody({ report, payload }: { report: ReportKey; payload: unknown }
   }
 }
 
-function Row({ label, value, strong, total }: { label: string; value: string; strong?: boolean; total?: boolean }) {
-  return <div className={`report-row ${strong ? 'strong' : ''} ${total ? 'total' : ''}`}><span>{label}</span><span className="mono">{amount(value)}</span></div>
+function Row({ label, value, strong, subtotal, total }: { label: ReactNode; value: string; strong?: boolean; subtotal?: boolean; total?: boolean }) {
+  return <div className={cx('report-row', strong && 'strong', subtotal && 'subtotal', total && 'total')}><span>{label}</span><span className="mono">{amount(value.startsWith('-') ? `(${value.slice(1)})` : value)}</span></div>
+}
+
+/**
+ * Satu kelompok akun beserta jumlahnya. Akun bernilai nol tidak ditulis, dan
+ * kelompok yang kosong disembunyikan kecuali `always`.
+ */
+function AccountGroup({ title, rows, type, totalLabel, total, always, strong }: { title: string; rows: StatementRow[]; type: string; totalLabel: string; total: string; always?: boolean; strong?: boolean }) {
+  const lines = rows.filter((row) => row.account_type === type && Number(row.amount) !== 0)
+  if (lines.length === 0 && Number(total) === 0 && !always) return null
+  return <section className="report-group" aria-label={title}>
+    <h3>{title}</h3>
+    {lines.map((line) => <Row key={line.account_id} label={<>{line.account_code && <span className="mono">{line.account_code}</span>} {line.account_name}</>} value={line.amount} />)}
+    <Row label={totalLabel} value={total} subtotal={!strong} strong={strong} />
+  </section>
 }
 
 function ProfitLossView({ report }: { report: ProfitLoss }) {
+  const group = { rows: report.rows }
   return <div className="statement">
-    <Row label="Pendapatan" value={report.revenue} />
-    <Row label="Harga pokok penjualan" value={`(${report.cost_of_goods_sold})`} />
+    <AccountGroup {...group} always title="Pendapatan" type="REVENUE" totalLabel="Jumlah pendapatan" total={report.revenue} />
+    <AccountGroup {...group} title="Harga pokok penjualan" type="COGS" totalLabel="Jumlah harga pokok penjualan" total={report.cost_of_goods_sold} />
     <Row label="Laba kotor" value={report.gross_profit} strong />
-    <Row label="Beban operasional" value={`(${report.operating_expense})`} />
-    <Row label="Pendapatan lain" value={report.other_income} />
-    <Row label="Beban lain" value={`(${report.other_expense})`} />
-    <Row label="Laba bersih" value={report.net_profit} total />
+    <AccountGroup {...group} title="Beban operasional" type="EXPENSE" totalLabel="Jumlah beban operasional" total={report.operating_expense} />
+    <AccountGroup {...group} title="Pendapatan lain" type="OTHER_INCOME" totalLabel="Jumlah pendapatan lain" total={report.other_income} />
+    <AccountGroup {...group} title="Beban lain" type="OTHER_EXPENSE" totalLabel="Jumlah beban lain" total={report.other_expense} />
+    <Row label={report.net_profit.startsWith('-') ? 'Rugi bersih' : 'Laba bersih'} value={report.net_profit} total />
   </div>
 }
 
 function BalanceSheetView({ report }: { report: BalanceSheet }) {
+  const group = { rows: report.rows }
+  // Laba yang belum ditutup ke modal ditulis sebagai baris ekuitas.
+  const earnings: StatementRow = { account_id: 'earnings', account_code: '', account_name: report.current_earnings.startsWith('-') ? 'Rugi berjalan' : 'Laba berjalan', account_type: 'EQUITY', amount: report.current_earnings }
   return <div className="statement">
-    <Row label="Total aset" value={report.total_assets} strong />
-    <Row label="Total liabilitas" value={report.total_liabilities} />
-    <Row label="Ekuitas" value={report.total_equity} />
-    <Row label="Laba berjalan" value={report.current_earnings} />
-    <Row label="Liabilitas + ekuitas" value={report.liabilities_and_equity} total />
-    <p className={report.balanced ? 'balance-ok' : 'balance-error'}>{report.balanced ? '✓ Neraca seimbang' : '⚠ Neraca tidak seimbang'}</p>
+    <AccountGroup {...group} always strong title="Aset" type="ASSET" totalLabel="Total aset" total={report.total_assets} />
+    <AccountGroup {...group} title="Liabilitas" type="LIABILITY" totalLabel="Jumlah liabilitas" total={report.total_liabilities} />
+    <AccountGroup rows={[...report.rows, earnings]} title="Ekuitas" type="EQUITY" totalLabel="Jumlah ekuitas" total={report.equity_with_earnings} />
+    <Row label="Total liabilitas dan ekuitas" value={report.liabilities_and_equity} total />
+    <Check ok={report.balanced} yes="Neraca seimbang" no="Neraca tidak seimbang" />
   </div>
 }
 
@@ -258,30 +283,34 @@ function TrialBalanceView({ report }: { report: TrialBalance }) {
       ))}</tbody>
       <tfoot><tr><th colSpan={2}>Total</th><th className="number">{amount(report.total_debit)}</th><th className="number">{amount(report.total_credit)}</th></tr></tfoot>
     </table></div>
-    <p className={report.balanced ? 'balance-ok' : 'balance-error'}>{report.balanced ? '✓ Neraca saldo seimbang' : '⚠ Neraca saldo tidak seimbang'}</p>
+    <Check ok={report.balanced} yes="Neraca saldo seimbang" no="Neraca saldo tidak seimbang" />
   </>
+}
+
+/** Baris bernama sama (misalnya beberapa stok awal) dijumlahkan jadi satu. */
+function mergeByName<T extends { account_name: string; amount: string }>(lines: T[]): Array<[name: string, amount: string]> {
+  const sums = new Map<string, number>()
+  for (const line of lines) sums.set(line.account_name, (sums.get(line.account_name) ?? 0) + Number(line.amount))
+  return [...sums].map(([name, sum]) => [name, String(Number(sum.toFixed(4)))])
 }
 
 function CashFlowView({ report }: { report: CashFlowIndirectReport }) {
   return <div className="statement">
-    <p className="mb-3 text-[11px] text-slate-500">Metode tidak langsung · {report.start_date} sampai {report.end_date}</p>
     <Row label="Laba bersih" value={report.net_profit} strong />
-    {report.non_cash_adjustments.map((line) => <Row key={line.account_id} label={`Penyesuaian non-kas — ${line.account_name}`} value={line.amount} />)}
-    {report.working_capital_changes.map((line) => <Row key={line.account_id} label={`Modal kerja — ${line.account_name}`} value={line.amount} />)}
+    {mergeByName(report.non_cash_adjustments).map(([name, sum]) => <Row key={name} label={`Bukan kas: ${name}`} value={sum} />)}
+    {report.working_capital_changes.map((line) => <Row key={line.account_id} label={`Modal kerja: ${line.account_name}`} value={line.amount} />)}
     <Row label="Arus kas dari operasi" value={report.operating_total} total />
     {report.investing.map((line) => <Row key={line.account_id} label={line.account_name} value={line.amount} />)}
     <Row label="Arus kas dari investasi" value={report.investing_total} strong />
     {report.financing.map((line) => <Row key={line.account_id} label={line.account_name} value={line.amount} />)}
     <Row label="Arus kas dari pendanaan" value={report.financing_total} strong />
-    {(report.unclassified ?? []).map((line) => <Row key={line.account_id} label={`Belum dipetakan · ${line.account_code} ${line.account_name}`} value={line.amount} />)}
-    {(report.unclassified?.length ?? 0) > 0 && <p className="balance-error">Lengkapi kategori arus kas akun terkait di Daftar Akun.</p>}
+    {(report.unclassified ?? []).map((line) => <Row key={line.account_id} label={`Belum dikelompokkan: ${line.account_code} ${line.account_name}`} value={line.amount} />)}
+    {(report.unclassified?.length ?? 0) > 0 && <p className="balance-error">Pilih kelompok arus kas akun ini di Daftar Akun.</p>}
     {report.exchange_effect && Number(report.exchange_effect) !== 0 && <Row label="Dampak kurs pada kas dan bank" value={report.exchange_effect} />}
-    <Row label="Kenaikan/penurunan kas" value={report.net_change} total />
+    <Row label="Kenaikan atau penurunan kas" value={report.net_change} total />
     <Row label="Kas awal" value={report.opening_cash} />
     <Row label="Kas akhir" value={report.closing_cash} strong />
-    <p className={report.reconciled ? 'balance-ok' : 'balance-error'}>
-      {report.reconciled ? '✓ Arus kas cocok dengan mutasi kas dan bank' : '⚠ Arus kas tidak cocok dengan mutasi kas dan bank'}
-    </p>
+    <Check ok={report.reconciled} yes="Cocok dengan mutasi kas dan bank" no="Tidak cocok dengan mutasi kas dan bank" />
   </div>
 }
 
@@ -295,10 +324,10 @@ function GeneralLedgerView({ report }: { report: GeneralLedgerReport }) {
           <span className="text-[11px] text-slate-500">Saldo awal <span className="mono">{amount(account.opening_balance)}</span></span>
         </div>
         <div className="table-wrap"><table>
-          <thead><tr><th>Tanggal</th><th>No. jurnal</th><th>Keterangan</th><th className="number">Debit</th><th className="number">Kredit</th><th className="number">Saldo</th></tr></thead>
+          <thead><tr><th>Tanggal</th><th>Nomor jurnal</th><th>Keterangan</th><th className="number">Debit</th><th className="number">Kredit</th><th className="number">Saldo</th></tr></thead>
           <tbody>{account.entries.map((entry, index) => (
             <tr key={`${entry.journal_id}-${index}`}>
-              <td>{entry.transaction_date}</td><td className="mono">{entry.journal_number}</td><td>{entry.description}</td>
+              <td className="cell-fit">{formatDate(entry.transaction_date)}</td><td className="mono">{entry.journal_number}</td><td>{entry.description}</td>
               <td className="number mono">{amount(entry.debit)}</td><td className="number mono">{amount(entry.credit)}</td>
               <td className="number mono">{amount(entry.running_balance)}</td>
             </tr>
@@ -319,48 +348,48 @@ function PartnerView({ report, label }: { report: PartnerTurnoverReport; label: 
         <td className="number mono">{amount(row.subtotal)}</td><td className="number mono">{amount(row.discount)}</td>
         <td className="number mono">{amount(row.tax)}</td><td className="number mono">{amount(row.total)}</td></tr>
     ))}</tbody>
-    <tfoot><tr><th colSpan={5}>Total aset yang masih diakui</th><th className="number">{amount(report.total)}</th></tr></tfoot>
+    <tfoot><tr><th colSpan={5}>Total</th><th className="number">{amount(report.total)}</th></tr></tfoot>
   </table></div>
 }
 
 function ItemView({ report }: { report: ItemTurnoverReport }) {
   if (report.rows.length === 0) return <EmptyState>Belum ada transaksi selesai pada periode ini.</EmptyState>
   return <div className="table-wrap"><table>
-    <thead><tr><th>SKU</th><th>Produk</th><th className="number">Kuantitas</th><th className="number">Subtotal</th><th className="number">Pajak</th><th className="number">Total</th></tr></thead>
+    <thead><tr><th>SKU</th><th>Barang</th><th className="number">Kuantitas</th><th className="number">Subtotal</th><th className="number">Pajak</th><th className="number">Total</th></tr></thead>
     <tbody>{report.rows.map((row, index) => (
       <tr key={row.item_id ?? `row-${index}`}><td className="mono">{row.sku || '—'}</td><td>{row.item_name}</td>
         <td className="number mono">{quantity(row.quantity)}</td><td className="number mono">{amount(row.subtotal)}</td>
         <td className="number mono">{amount(row.tax)}</td><td className="number mono">{amount(row.total)}</td></tr>
     ))}</tbody>
-    <tfoot><tr><th colSpan={5}>Total aset yang masih diakui</th><th className="number">{amount(report.total)}</th></tr></tfoot>
+    <tfoot><tr><th colSpan={5}>Total</th><th className="number">{amount(report.total)}</th></tr></tfoot>
   </table></div>
 }
 
 function ValuationView({ report }: { report: InventoryValuationReport }) {
   if (report.rows.length === 0) return <EmptyState>Belum ada saldo persediaan.</EmptyState>
   return <div className="table-wrap"><table>
-    <thead><tr><th>SKU</th><th>Produk</th><th>Gudang</th><th className="number">Kuantitas</th><th className="number">Biaya rata-rata</th><th className="number">Nilai</th></tr></thead>
+    <thead><tr><th>SKU</th><th>Barang</th><th>Gudang</th><th className="number">Kuantitas</th><th className="number">Biaya rata-rata</th><th className="number">Nilai</th></tr></thead>
     <tbody>{report.rows.map((row) => (
       <tr key={`${row.item_id}-${row.warehouse_code}`}><td className="mono">{row.sku}</td><td>{row.item_name}</td><td>{row.warehouse_name}</td>
         <td className="number mono">{quantity(row.quantity)}</td><td className="number mono">{amount(row.average_cost)}</td>
         <td className="number mono">{amount(row.value)}</td></tr>
     ))}</tbody>
-    <tfoot><tr><th colSpan={5}>Total aset yang masih diakui</th><th className="number">{amount(report.total)}</th></tr></tfoot>
+    <tfoot><tr><th colSpan={5}>Total nilai persediaan</th><th className="number">{amount(report.total)}</th></tr></tfoot>
   </table></div>
 }
 
 function StockCardView({ report }: { report: StockCardReport }) {
   return <>
     <div className="mb-3 flex flex-wrap gap-2">
-      <Badge>Saldo awal {quantity(report.opening_quantity)} · {amount(report.opening_value)}</Badge>
-      <Badge tone="info">Saldo akhir {quantity(report.closing_quantity)} · {amount(report.closing_value)}</Badge>
+      <Badge>Awal {quantity(report.opening_quantity)}, senilai {amount(report.opening_value)}</Badge>
+      <Badge>Akhir {quantity(report.closing_quantity)}, senilai {amount(report.closing_value)}</Badge>
     </div>
     {report.entries.length === 0 ? <EmptyState>Tidak ada pergerakan pada periode ini.</EmptyState> : (
       <div className="table-wrap"><table>
-        <thead><tr><th>Waktu</th><th>Jenis</th><th>Dokumen</th><th className="number">Kuantitas</th><th className="number">Nilai</th><th className="number">Saldo qty</th><th className="number">Saldo nilai</th></tr></thead>
+        <thead><tr><th>Tanggal</th><th>Jenis</th><th>Dokumen</th><th className="number">Kuantitas</th><th className="number">Nilai</th><th className="number">Saldo kuantitas</th><th className="number">Saldo nilai</th></tr></thead>
         <tbody>{report.entries.map((entry, index) => (
           <tr key={`${entry.occurred_at}-${index}`}>
-            <td>{entry.occurred_at.slice(0, 10)}</td><td><span className="type-tag">{entry.movement_type}</span></td>
+            <td className="cell-fit">{formatDate(entry.occurred_at)}</td><td>{movementLabel(entry.movement_type)}</td>
             <td className="mono">{entry.document_number ?? '—'}</td>
             <td className="number mono">{quantity(entry.quantity_delta)}</td><td className="number mono">{amount(entry.value_delta)}</td>
             <td className="number mono">{quantity(entry.running_quantity)}</td><td className="number mono">{amount(entry.running_value)}</td>
@@ -376,15 +405,19 @@ function AssetRegisterView({ report }: { report: FixedAssetRegisterReport }) {
   return <div className="table-wrap"><table>
     <thead><tr><th>Kode</th><th>Aset</th><th>Perolehan</th><th>Metode</th><th>Status</th><th className="number">Harga perolehan</th><th className="number">Akumulasi</th><th className="number">Nilai buku</th></tr></thead>
     <tbody>{report.rows.map((row) => (
-      <tr key={row.asset_id}><td className="mono">{row.code}</td><td>{row.name}</td><td>{row.acquisition_date}</td>
-        <td><span className="type-tag">{row.depreciation_method}</span></td>
-        <td><Badge tone={row.status === 'ACTIVE' ? 'success' : 'neutral'}>{row.status}</Badge>{row.status === 'DISPOSED' && <small className="block">Nilai historis sebelum pelepasan</small>}</td>
+      <tr key={row.asset_id}><td className="mono">{row.code}</td><td>{row.name}</td><td className="cell-fit">{formatDate(row.acquisition_date)}</td>
+        <td>{depreciationMethodLabel(row.depreciation_method)}</td>
+        <td><Badge tone={row.status === 'ACTIVE' ? 'success' : 'neutral'}>{assetStatusLabel(row.status)}</Badge>{row.status === 'DISPOSED' && <small className="block">Nilai sebelum dilepas</small>}</td>
         <td className="number mono">{amount(row.acquisition)}</td><td className="number mono">{amount(row.accumulated_depreciation)}</td>
         <td className="number mono">{amount(row.book_value)}</td></tr>
     ))}</tbody>
-    <tfoot><tr><th colSpan={5}>Total aset yang masih diakui</th><th className="number">{amount(report.total_acquisition)}</th>
+    <tfoot><tr><th colSpan={5}>Total aset yang masih dipakai</th><th className="number">{amount(report.total_acquisition)}</th>
       <th className="number">{amount(report.total_accumulated_depreciation)}</th><th className="number">{amount(report.total_book_value)}</th></tr></tfoot>
   </table></div>
+}
+
+function Check({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
+  return <p className={ok ? 'balance-ok' : 'balance-error'}><Icon name={ok ? 'check' : 'warning'} />{ok ? yes : no}</p>
 }
 
 function DepreciationView({ report }: { report: AssetDepreciationReport }) {
@@ -392,7 +425,7 @@ function DepreciationView({ report }: { report: AssetDepreciationReport }) {
   return <div className="table-wrap"><table>
     <thead><tr><th>Periode</th><th>Kode</th><th>Aset</th><th className="number">Jumlah</th></tr></thead>
     <tbody>{report.rows.map((row, index) => (
-      <tr key={`${row.asset_id}-${index}`}><td>{row.period_date}</td><td className="mono">{row.code}</td><td>{row.name}</td>
+      <tr key={`${row.asset_id}-${index}`}><td className="cell-fit">{formatDate(row.period_date)}</td><td className="mono">{row.code}</td><td>{row.name}</td>
         <td className="number mono">{amount(row.amount)}</td></tr>
     ))}</tbody>
     <tfoot><tr><th colSpan={3}>Total</th><th className="number">{amount(report.total)}</th></tr></tfoot>
@@ -417,9 +450,4 @@ export function amount(value: string | null | undefined): string {
 export function quantity(value: string): string {
   if (!value.includes('.')) return value
   return value.replace(/\.?0+$/, '') || '0'
-}
-
-function messageOf(caught: unknown): string {
-  const response = (caught as { response?: { data?: { error?: { details?: string }; message?: string } } }).response
-  return response?.data?.message || response?.data?.error?.details || 'Laporan gagal disusun.'
 }

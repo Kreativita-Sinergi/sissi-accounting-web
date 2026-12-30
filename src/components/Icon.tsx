@@ -1,6 +1,6 @@
 import type { ReactNode, SVGProps } from 'react'
 
-export type IconName = 'home' | 'journal' | 'ledger' | 'accounts' | 'operations' | 'payroll' | 'manufacturing' | 'currency' | 'reports' | 'compliance' | 'settings' | 'logout' | 'plus' | 'download' | 'check' | 'empty' | 'project' | 'asset' | 'upload' | 'printer' | 'more' | 'edit' | 'trash' | 'power' | 'close' | 'search' | 'refresh' | 'warning' | 'chevron' | 'building' | 'bank' | 'tag' | 'cart' | 'boxes' | 'receipt' | 'help' | 'bell' | 'grid' | 'sheet' | 'vat' | 'withholding' | 'fiscal' | 'taxes' | 'bankAdd'
+export type IconName = 'home' | 'journal' | 'ledger' | 'accounts' | 'operations' | 'payroll' | 'manufacturing' | 'currency' | 'reports' | 'compliance' | 'settings' | 'logout' | 'plus' | 'download' | 'check' | 'empty' | 'project' | 'asset' | 'upload' | 'printer' | 'more' | 'edit' | 'trash' | 'power' | 'close' | 'search' | 'refresh' | 'warning' | 'chevron' | 'building' | 'bank' | 'tag' | 'cart' | 'boxes' | 'receipt' | 'help' | 'bell' | 'grid' | 'sheet' | 'vat' | 'withholding' | 'fiscal' | 'taxes' | 'bankAdd' | 'copy' | 'back' | 'columns' | 'warehouse' | 'ruler' | 'truck' | 'returned' | 'cashIn' | 'cashOut' | 'people' | 'person' | 'key' | 'numbering' | 'scales' | 'clock' | 'quote' | 'layers' | 'user'
 
 const paths: Record<IconName, ReactNode> = {
   // Set tambahan: grid 24, garis 1.8, ujung bulat, satu metafora per konsep.
@@ -13,7 +13,8 @@ const paths: Record<IconName, ReactNode> = {
   home: <><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5M9 21v-7h6v7"/></>,
   journal: <><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/></>,
   ledger: <><path d="M5 4h14v16H5zM9 4v16"/><path d="M12 8h4M12 12h4M12 16h4"/></>,
-  accounts: <><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><path d="M2 20c0-4 2-7 5-7s5 3 5 7M12 20c0-4 2-7 5-7s5 3 5 7"/></>,
+  // Daftar akun bertingkat: akun induk dan turunannya.
+  accounts: <><path d="M5 4v13.5h4M5 10.5h4"/><path d="M3 4h9M12.5 10.5h8M12.5 17.5h8"/></>,
   operations: <><path d="M4 7h14M14 3l4 4-4 4M20 17H6M10 13l-4 4 4 4"/></>,
   payroll: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h6M7 13h10M7 16h4"/></>,
   manufacturing: <><path d="M3 21V10l6 4V9l6 4V5h6v16z"/><path d="M7 18h2M13 18h2M18 9h3"/></>,
@@ -27,7 +28,7 @@ const paths: Record<IconName, ReactNode> = {
   check: <path d="m5 12 4 4L19 6"/>,
   empty: <><path d="M4 7h16v12H4z"/><path d="M8 7V4h8v3M9 12h6"/></>,
   project: <><path d="M3 7h7l2 2h9v11H3z"/><path d="M7 13h8M7 16h5"/></>,
-  asset: <><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V5h8v3M12 12v4M10 14h4"/></>,
+  asset: <><path d="M7 4h10l2 4H5z"/><rect x="4" y="8" width="16" height="10" rx="1.5"/><path d="M8 12h5M8 15h3M16.5 13v.01M7 18v2.5M17 18v2.5"/></>,
   upload: <><path d="M12 20V8M7 13l5-5 5 5"/><path d="M4 20h16"/></>,
   more: <><circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/></>,
   edit: <><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 6.5l3 3"/></>,
@@ -47,6 +48,24 @@ const paths: Record<IconName, ReactNode> = {
   help: <><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.6 2.6 0 0 1 12 7.6c1.5 0 2.6 1 2.6 2.3 0 2-2.6 2-2.6 4M12 17v.01"/></>,
   bell: <><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 1.5 5.5H4.5S6 13 6 9Z"/><path d="M10 18a2 2 0 0 0 4 0"/></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
+  copy: <><rect x="9" y="9" width="11" height="12" rx="2"/><path d="M15 9V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></>,
+  back: <path d="M20 12H5M11 6l-6 6 6 6"/>,
+  columns: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></>,
+  warehouse: <><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8M7 17h10"/></>,
+  ruler: <><rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M7 8v3M11 8v4M15 8v3M19 8v0"/></>,
+  truck: <><path d="M2.5 6h11v11h-11zM13.5 10h4l4 4v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></>,
+  returned: <><path d="M4 9h11a5 5 0 0 1 0 10H8"/><path d="M8 5 4 9l4 4"/></>,
+  cashIn: <><path d="M12 3v9M8.5 8.5 12 12l3.5-3.5"/><path d="M3 13v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6h-5l-1.5 3h-5L8 13z"/></>,
+  cashOut: <><path d="M12 12V3M8.5 6.5 12 3l3.5 3.5"/><path d="M3 13v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6h-5l-1.5 3h-5L8 13z"/></>,
+  people: <><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.4-6 6-6s6 2.4 6 6M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.6c1.9.9 3 2.8 3 5.4"/></>,
+  person: <><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="2.6"/><path d="M7.5 17.5c.6-2 2.2-3 4.5-3s3.9 1 4.5 3"/></>,
+  user: <><circle cx="12" cy="8" r="3.6"/><path d="M5 20.500c.4-4 3-6 7-6s6.6 2 7 6"/></>,
+  key: <><circle cx="8" cy="15" r="4.5"/><path d="m11.3 11.7 8.2-8.200M16 7l3 3M13.5 9.500l2 2"/></>,
+  numbering: <><path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h16M3.5 15h16"/></>,
+  scales: <><path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-2.5 6a2.7 2.7 0 0 0 5 0zM19 7l-2.5 6a2.7 2.7 0 0 0 5 0z"/></>,
+  clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></>,
+  quote: <><path d="M4 4h16v12H11l-5 4v-4H4z"/><path d="M8 8.500h8M8 12h5"/></>,
+  layers: <><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12.5 9 5 9-5M3 17l9 5 9-5"/></>,
   printer: <><path d="M7 8V3h10v5"/><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/></>,
 }
 

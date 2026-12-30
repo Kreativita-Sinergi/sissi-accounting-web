@@ -9,6 +9,7 @@ import { Card, EmptyState, PageHeader } from '../components/ui'
 import { DataTable, TablePanel, type Column } from '../components/DataTable'
 import { Icon } from '../components/Icon'
 import { messageOf } from '../components/Modal'
+import { localToday } from '../lib/period'
 
 /**
  * Dashboard pemantauan usaha: satu halaman yang menjawab "bagaimana usaha
@@ -17,14 +18,14 @@ import { messageOf } from '../components/Modal'
  * sama dengan modul Laporan, jadi tidak ada perhitungan tandingan di web.
  */
 
-/** Dua warna seri grafik; pasangan ini lolos uji keterbacaan buta warna. */
-const REVENUE_COLOR = '#155eef'
-const EXPENSE_COLOR = '#E8175D'
-const PROFIT_COLOR = '#1E9E5A'
-const LOSS_COLOR = '#D92D20'
+/** Satu warna merek untuk pendapatan, netral untuk beban; bedanya terang-gelap juga. */
+const REVENUE_COLOR = '#b84a12'
+const EXPENSE_COLOR = '#8a9099'
+const PROFIT_COLOR = 'var(--success)'
+const LOSS_COLOR = 'var(--danger)'
 
-/** Ramp satu warna untuk umur piutang/utang: makin tua makin pekat. */
-const AGING_RAMP = ['#dbeafe', '#93c5fd', '#4b93f7', '#1d63d8', '#12377e']
+/** Makin lama tertunggak, makin pekat. */
+const AGING_RAMP = ['#d3cec6', '#f3b996', '#e58449', '#b84a12', '#6e2a08']
 
 type Period = { key: string; label: string; compare: string; months: number }
 
@@ -35,20 +36,20 @@ const periods: Period[] = [
   { key: 'year', label: '12 bulan terakhir', compare: '12 bulan sebelumnya', months: 12 },
 ]
 
-const iso = (date: Date) => date.toISOString().slice(0, 10)
+const iso = localToday
 const monthLabel = (date: Date) => date.toLocaleDateString('id-ID', { month: 'short', year: '2-digit' })
 /** Neraca bersifat kumulatif, jadi dibaca sejak sebelum transaksi pertama. */
 const beginning = '1900-01-01'
 
-/** Awal bulan ke-`back` sebelum bulan berjalan, dalam UTC agar bebas zona waktu. */
+/** Awal bulan ke-`back` sebelum bulan berjalan, menurut kalender pengguna. */
 function monthStart(back: number) {
   const now = new Date()
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1))
+  return new Date(now.getFullYear(), now.getMonth() - back, 1)
 }
 
 function monthEnd(back: number) {
   const now = new Date()
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back + 1, 0))
+  return new Date(now.getFullYear(), now.getMonth() - back + 1, 0)
 }
 
 /** Total beban usaha: harga pokok, beban operasional, dan beban lain-lain. */
@@ -149,14 +150,13 @@ export function DashboardPage({ scale }: { scale: number }) {
   return (
     <section>
       <PageHeader
-        eyebrow="PANTAU USAHA"
-        title="Dashboard pemantauan usaha"
-        description="Ringkasan kinerja, posisi kas, dan kewajiban usaha — dihitung dari jurnal yang sudah diposting."
+        title="Pantau usaha"
+        description="Pendapatan, laba, kas, dan tagihan dalam satu halaman."
         action={
           <div className="page-actions">
             <div className="tabs !mb-0">
               {periods.map((option) => (
-                <button key={option.key} type="button" className={option.key === period.key ? 'active' : undefined} onClick={() => setPeriod(option)}>{option.label}</button>
+                <button key={option.key} type="button" aria-pressed={option.key === period.key} className={option.key === period.key ? 'active' : undefined} onClick={() => setPeriod(option)}>{option.label}</button>
               ))}
             </div>
           </div>
@@ -168,8 +168,7 @@ export function DashboardPage({ scale }: { scale: number }) {
 
       {snapshot && summary && <>
         <p className="dash-period">
-          <Icon name="reports" /> Periode <strong>{formatDate(startDate)}</strong> sampai <strong>{formatDate(endDate)}</strong>
-          <span>· dibandingkan dengan {period.compare}</span>
+          <span><strong>{formatDate(startDate)}</strong> sampai <strong>{formatDate(endDate)}</strong>, dibandingkan dengan {period.compare}</span>
         </p>
 
         <div className="kpi-grid">
@@ -179,8 +178,6 @@ export function DashboardPage({ scale }: { scale: number }) {
             previous={summary.previousRevenue}
             current={summary.revenue}
             hint={`Sebelumnya ${money(summary.previousRevenue)}`}
-            series={snapshot.monthly.map((point) => point.revenue)}
-            color={REVENUE_COLOR}
           />
           <KpiCard
             label="Beban usaha"
@@ -189,42 +186,36 @@ export function DashboardPage({ scale }: { scale: number }) {
             current={summary.expense}
             invert
             hint={`Sebelumnya ${money(summary.previousExpense)}`}
-            series={snapshot.monthly.map((point) => point.expense)}
-            color={EXPENSE_COLOR}
           />
           <KpiCard
             label="Laba bersih"
             value={money(summary.profit)}
             previous={summary.previousProfit}
             current={summary.profit}
-            hint={`Margin ${summary.margin.toFixed(1)}% dari pendapatan`}
-            series={snapshot.monthly.map((point) => point.profit)}
-            color={summary.profit < 0 ? LOSS_COLOR : PROFIT_COLOR}
-            emphasis
+            hint={`${summary.margin.toLocaleString('id-ID', { maximumFractionDigits: 1 })}% dari pendapatan`}
+            loss={summary.profit < 0}
           />
           <KpiCard
             label="Kas & bank"
             value={money(snapshot.closingCash)}
-            hint={`Arus kas bersih periode ini ${snapshot.cashChange >= 0 ? '+' : ''}${money(snapshot.cashChange)}`}
-            color={REVENUE_COLOR}
-            share={{ value: snapshot.closingCash, total: decimal(snapshot.balanceSheet.total_assets), label: 'dari total aset' }}
+            hint={`${snapshot.cashChange >= 0 ? 'Bertambah' : 'Berkurang'} ${money(Math.abs(snapshot.cashChange))} di periode ini`}
           />
         </div>
 
         <div className="split-grid mt-4.5">
           <Card className="dash-panel">
-            <header><h2>Piutang dan utang</h2><p>Makin pekat warnanya, makin lama tagihan itu tertunggak. Posisi per {formatDate(snapshot.aging.as_of)}.</p></header>
+            <header><h2>Piutang dan utang</h2><p>Per {formatDate(snapshot.aging.as_of)}, menurut umur jatuh temponya.</p></header>
             <AgingRow label="Piutang usaha" bucket={summary.receivable} format={minor} />
             <AgingRow label="Utang usaha" bucket={summary.payable} format={minor} />
             <div className="aging-legend">
-              {['Belum jatuh tempo', '1–30 hari', '31–60 hari', '61–90 hari', '> 90 hari'].map((label, index) => (
+              {['Belum jatuh tempo', '1–30 hari', '31–60 hari', '61–90 hari', 'Lebih dari 90 hari'].map((label, index) => (
                 <span key={label}><i style={{ background: AGING_RAMP[index] }} />{label}</span>
               ))}
             </div>
           </Card>
 
           <Card className="dash-panel">
-            <header><h2>Posisi neraca</h2><p>Dari mana harta usaha dibiayai — kewajiban atau modal sendiri.</p></header>
+            <header><h2>Posisi neraca</h2><p>Dari mana aset usaha dibiayai.</p></header>
             <div className="balance-total">
               <span>Total aset</span>
               <strong className="mono">{money(decimal(snapshot.balanceSheet.total_assets))}</strong>
@@ -232,21 +223,20 @@ export function DashboardPage({ scale }: { scale: number }) {
             <CompositionBar
               total={decimal(snapshot.balanceSheet.total_assets)}
               parts={[
-                { label: 'Liabilitas', value: decimal(snapshot.balanceSheet.total_liabilities), color: 'var(--border-strong)' },
-                { label: 'Ekuitas disetor', value: decimal(snapshot.balanceSheet.total_equity), color: REVENUE_COLOR },
-                { label: 'Laba berjalan', value: decimal(snapshot.balanceSheet.current_earnings), color: '#82b1fb' },
+                { label: 'Liabilitas', value: decimal(snapshot.balanceSheet.total_liabilities), color: '#8a9099' },
+                { label: 'Modal', value: decimal(snapshot.balanceSheet.total_equity), color: REVENUE_COLOR },
+                { label: 'Laba berjalan', value: decimal(snapshot.balanceSheet.current_earnings), color: '#e58449' },
               ]}
               format={money}
             />
             <p className={snapshot.balanceSheet.balanced ? 'balance-ok' : 'balance-error'}>
-              {snapshot.balanceSheet.balanced ? '✓ Neraca seimbang' : '⚠ Neraca tidak seimbang'}
+              <Icon name={snapshot.balanceSheet.balanced ? 'check' : 'warning'} />{snapshot.balanceSheet.balanced ? 'Neraca seimbang' : 'Neraca tidak seimbang'}
             </p>
           </Card>
         </div>
 
         <TablePanel
-          title="Pendapatan dan beban enam bulan terakhir"
-          description="Membaca arah usaha: batang biru pendapatan, merah beban."
+          title="Pendapatan dan beban 6 bulan terakhir"
           action={
             <div className="tabs !mb-0">
               <button type="button" className={view === 'chart' ? 'active' : undefined} onClick={() => setView('chart')}>Grafik</button>
@@ -266,7 +256,7 @@ export function DashboardPage({ scale }: { scale: number }) {
         </TablePanel>
 
         <div className="split-grid mt-4.5">
-          <TablePanel title="Pelanggan penyumbang omzet" description="Lima pelanggan dengan nilai penjualan tertinggi." className="!mt-0" badge={`Total ${money(decimal(snapshot.customers.total))}`}>
+          <TablePanel title="Pelanggan terbesar" description="Lima teratas menurut nilai penjualan." className="!mt-0" badge={`Total ${money(decimal(snapshot.customers.total))}`}>
             <RankedList
               rows={snapshot.customers.rows.slice(0, 5).map((row) => ({
                 key: row.contact_id ?? row.contact_name,
@@ -279,12 +269,12 @@ export function DashboardPage({ scale }: { scale: number }) {
             />
           </TablePanel>
 
-          <TablePanel title="Barang paling laku" description="Lima barang dengan nilai penjualan tertinggi." className="!mt-0" badge={`Total ${money(decimal(snapshot.items.total))}`}>
+          <TablePanel title="Barang terlaris" description="Lima teratas menurut nilai penjualan." className="!mt-0" badge={`Total ${money(decimal(snapshot.items.total))}`}>
             <RankedList
               rows={snapshot.items.rows.slice(0, 5).map((row) => ({
                 key: row.item_id ?? row.sku ?? row.item_name,
                 title: row.item_name,
-                note: `${row.sku} · ${decimal(row.quantity).toLocaleString('id-ID')}`,
+                note: `${decimal(row.quantity).toLocaleString('id-ID')} terjual`,
                 value: decimal(row.total),
               }))}
               format={money}
@@ -298,72 +288,34 @@ export function DashboardPage({ scale }: { scale: number }) {
 }
 
 /**
- * Kartu KPI: nilai periode ini, arah perubahannya terhadap periode sebelumnya,
- * dan garis enam bulan sebagai konteks. Beban memakai `invert` karena naiknya
- * beban bukan kabar baik.
+ * Kartu angka: nilai periode ini dan perubahannya terhadap periode sebelumnya.
+ * Beban memakai `invert` karena naiknya beban bukan kabar baik.
  */
-function KpiCard({ label, value, hint, current, previous, series, color, invert, emphasis, share }: {
+function KpiCard({ label, value, hint, current, previous, invert, loss }: {
   label: string
   value: string
   hint: string
   current?: number
   previous?: number
-  series?: number[]
-  color: string
   invert?: boolean
-  emphasis?: boolean
-  /** Pengganti garis tren bagi nilai posisi, yang tidak punya deret bulanan. */
-  share?: { value: number; total: number; label: string }
+  loss?: boolean
 }) {
   const change = current !== undefined && previous !== undefined && previous !== 0
     ? ((current - previous) / Math.abs(previous)) * 100
     : null
-  const rising = change !== null && change > 0.05
-  const falling = change !== null && change < -0.05
-  const good = invert ? falling : rising
-
+  const steady = change !== null && Math.abs(change) <= 0.05
+  const good = change !== null && (invert ? change < 0 : change > 0)
   return (
-    <Card className={`kpi${emphasis ? ' is-emphasis' : ''}`}>
+    <Card className="kpi">
       <span className="kpi-label">{label}</span>
-      <strong className="kpi-value mono" style={emphasis ? { color } : undefined}>{value}</strong>
+      <strong className="kpi-value mono" style={loss ? { color: LOSS_COLOR } : undefined}>{value}</strong>
       <div className="kpi-foot">
-        {change !== null && (rising || falling) && (
-          <span className={`kpi-delta ${good ? 'is-good' : 'is-bad'}`}>
-            <Icon name="chevron" className={rising ? 'is-up' : undefined} />
-            {Math.abs(change).toFixed(1)}%
-          </span>
-        )}
-        {change !== null && !rising && !falling && <span className="kpi-delta is-flat">stabil</span>}
+        {change !== null && <span className={`kpi-delta ${steady ? 'is-flat' : good ? 'is-good' : 'is-bad'}`}>
+          {steady ? 'Tetap' : `${change > 0 ? 'Naik' : 'Turun'} ${Math.abs(change).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`}
+        </span>}
         <small>{hint}</small>
       </div>
-      {series && series.some((point) => point !== 0) && <Sparkline series={series} color={color} />}
-      {share && share.total > 0 && (
-        <div className="kpi-share">
-          <div className="kpi-share-track"><i style={{ width: `${Math.min((share.value / share.total) * 100, 100)}%`, background: color }} /></div>
-          <small>{((share.value / share.total) * 100).toFixed(0)}% {share.label}</small>
-        </div>
-      )}
     </Card>
-  )
-}
-
-/** Garis enam bulan tanpa sumbu: hanya untuk membaca arah, bukan nilai. */
-function Sparkline({ series, color }: { series: number[]; color: string }) {
-  const width = 160
-  const height = 36
-  const peak = Math.max(...series)
-  const floor = Math.min(0, ...series)
-  const span = peak - floor || 1
-  const step = series.length > 1 ? width / (series.length - 1) : width
-  const y = (value: number) => height - 2 - ((value - floor) / span) * (height - 6)
-  const line = series.map((value, index) => `${index === 0 ? 'M' : 'L'} ${index * step} ${y(value)}`).join(' ')
-  const area = `${line} L ${width} ${height} L 0 ${height} Z`
-  return (
-    <svg className="kpi-spark" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
-      <path d={area} fill={color} fillOpacity={0.1} />
-      <path d={line} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={width} cy={y(series[series.length - 1])} r={3} fill={color} />
-    </svg>
   )
 }
 
@@ -374,7 +326,7 @@ function AgingRow({ label, bucket, format }: { label: string; bucket: AgingBucke
     { label: '1–30 hari', value: bucket.days_1_30_minor },
     { label: '31–60 hari', value: bucket.days_31_60_minor },
     { label: '61–90 hari', value: bucket.days_61_90_minor },
-    { label: '> 90 hari', value: bucket.over_90_minor },
+    { label: 'Lebih dari 90 hari', value: bucket.over_90_minor },
   ]
   const total = bucket.total_minor
   return (
@@ -392,8 +344,8 @@ function AgingRow({ label, bucket, format }: { label: string; bucket: AgingBucke
           </div>
         : <div className="aging-bar is-empty"><i /></div>}
       {bucket.over_90_minor > 0
-        ? <small>Jatuh tempo lebih dari 90 hari: <strong>{format(bucket.over_90_minor)}</strong></small>
-        : <small>{total > 0 ? 'Tidak ada tunggakan di atas 90 hari.' : 'Belum ada tagihan beredar.'}</small>}
+        ? <small>Lewat lebih dari 90 hari: <strong>{format(bucket.over_90_minor)}</strong></small>
+        : <small>{total > 0 ? 'Tidak ada tunggakan di atas 90 hari.' : 'Tidak ada tagihan.'}</small>}
     </div>
   )
 }
@@ -475,7 +427,7 @@ function compact(value: number): string {
 function TrendChart({ points, money }: { points: MonthlyPoint[]; money: (value: number) => string }) {
   const [hover, setHover] = useState<number | null>(null)
 
-  const width = 720
+  const width = 1080
   const height = 250
   const padding = { top: 14, right: 12, bottom: 32, left: 64 }
   const plotWidth = width - padding.left - padding.right
@@ -484,7 +436,7 @@ function TrendChart({ points, money }: { points: MonthlyPoint[]; money: (value: 
   const peak = Math.max(1, ...points.flatMap((point) => [point.revenue, point.expense]))
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => ratio * peak)
   const slot = plotWidth / Math.max(points.length, 1)
-  const barWidth = Math.min(18, (slot - 12) / 2)
+  const barWidth = Math.min(28, (slot - 12) / 2)
   const y = (value: number) => padding.top + plotHeight - (value / peak) * plotHeight
 
   if (points.every((point) => point.revenue === 0 && point.expense === 0)) {
@@ -502,7 +454,7 @@ function TrendChart({ points, money }: { points: MonthlyPoint[]; money: (value: 
           {ticks.map((tick) => (
             <g key={tick}>
               <line x1={padding.left} x2={width - padding.right} y1={y(tick)} y2={y(tick)} stroke="var(--border)" strokeWidth={1} />
-              <text x={padding.left - 8} y={y(tick) + 4} textAnchor="end" fontSize={10} fill="var(--fg-subtle)">{compact(tick)}</text>
+              <text x={padding.left - 8} y={y(tick) + 4} textAnchor="end" fontSize={12} fill="var(--fg-subtle)">{compact(tick)}</text>
             </g>
           ))}
           {points.map((point, index) => {
@@ -514,7 +466,7 @@ function TrendChart({ points, money }: { points: MonthlyPoint[]; money: (value: 
                 <rect x={padding.left + slot * index} y={padding.top} width={slot} height={plotHeight} fill="var(--surface-alt)" fillOpacity={hover === index ? 1 : 0} style={{ pointerEvents: 'all' }} />
                 <Bar x={center - barWidth - 1} width={barWidth} top={y(point.revenue)} baseline={baseline} color={REVENUE_COLOR} />
                 <Bar x={center + 1} width={barWidth} top={y(point.expense)} baseline={baseline} color={EXPENSE_COLOR} />
-                <text x={center} y={height - 11} textAnchor="middle" fontSize={11} fontWeight={hover === index ? 700 : 400} fill={hover === index ? 'var(--fg)' : 'var(--fg-muted)'}>{point.label}</text>
+                <text x={center} y={height - 11} textAnchor="middle" fontSize={12} fontWeight={hover === index ? 700 : 400} fill={hover === index ? 'var(--fg)' : 'var(--fg-muted)'}>{point.label}</text>
               </g>
             )
           })}

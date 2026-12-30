@@ -42,10 +42,13 @@ import { NotificationsPage } from './pages/NotificationsPage'
 import { HelpPage } from './pages/HelpPage'
 import { ItemMasterPage } from './pages/ItemMasterPage'
 import { CashBankPage } from './pages/CashBankPage'
+import { BankMutationsPage } from './pages/BankMutationsPage'
 import { getOnboarding } from './api/operations'
 import type { Onboarding } from './types/operations'
 import { clearSession, getStoredProfile, type AuthSession, type IdentityProfile } from './api/auth'
 import type { Account, AccountingSettings, ApiEnvelope } from './types/accounting'
+
+const statusOf = (error: unknown) => error instanceof AxiosError ? error.response?.status : undefined
 
 export default function App() {
   const [profile, setProfile] = useState<IdentityProfile | null>(() => getStoredProfile())
@@ -54,6 +57,7 @@ export default function App() {
   const [settings, setSettings] = useState<AccountingSettings | null>(null)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null)
+  const [notInitialized, setNotInitialized] = useState(false)
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
   const onboardingRouted = useRef(false)
@@ -66,17 +70,17 @@ export default function App() {
   }, [notice])
 
   const refresh = useCallback(async () => {
-    try {
-      const [current, accountList, onboardingValue] = await Promise.all([getSettings(), listAccounts(), getOnboarding()])
-      setSettings(current); setAccounts(accountList); setOnboarding(onboardingValue)
-    } catch (error) {
-      // 404: organisasi belum diinisialisasi. 403: peran ini memang tidak
-      // berwenang membaca chart of accounts — menu untuknya sudah disaring.
-      const status = error instanceof AxiosError ? error.response?.status : undefined
-      if (status !== 404 && status !== 403) showError(error, setNotice)
-    } finally {
-      setLoading(false)
-    }
+    // Dimuat terpisah: peran yang tidak boleh membuka salah satunya tetap
+    // mendapat sisanya, terutama jumlah desimal mata uang dari pengaturan.
+    const [current, accountList, onboardingValue] = await Promise.allSettled([getSettings(), listAccounts(), getOnboarding()])
+    if (current.status === 'fulfilled') setSettings(current.value)
+    if (accountList.status === 'fulfilled') setAccounts(accountList.value)
+    if (onboardingValue.status === 'fulfilled') setOnboarding(onboardingValue.value)
+    // Hanya 404 pada pengaturan yang berarti pembukuan belum dibuat.
+    setNotInitialized(current.status === 'rejected' && statusOf(current.reason) === 404)
+    const failure = [current, accountList, onboardingValue].find((result) => result.status === 'rejected' && ![403, 404].includes(statusOf(result.reason) ?? 0))
+    if (failure?.status === 'rejected') showError(failure.reason, setNotice)
+    setLoading(false)
   }, [])
 
   useEffect(() => { if (profile) void refresh() }, [refresh, profile])
@@ -117,6 +121,7 @@ export default function App() {
     setLoading(true)
     try {
       setSettings(await initializeAccounting())
+      setNotInitialized(false)
       setAccounts(await listAccounts())
       setNotice('Accounting dan daftar akun berhasil disiapkan.')
     } catch (error) {
@@ -173,28 +178,34 @@ export default function App() {
     // ScaffoldPage sehingga tata letaknya tetap sesuai Accurate.
     switch (key) {
       case 'company.monitor': return <DashboardPage scale={scale} />
-      case 'company.dashboard': return <OverviewPage settings={settings} onboarding={onboarding} loading={loading} onInitialize={initialize} onGetStarted={() => open('settings.setup')} profile={profile!} scale={scale} onNavigate={open} />
+      case 'company.dashboard': return <OverviewPage settings={settings} onboarding={onboarding} loading={loading} notInitialized={notInitialized} onInitialize={initialize} onRetry={() => { setLoading(true); void refresh() }} onGetStarted={() => open('settings.setup')} profile={profile!} scale={scale} onNavigate={open} />
       case 'settings.setup': return settings && onboarding ? <GetStartedPage settings={settings} onboarding={onboarding} accounts={activeAccounts} onChanged={(value) => { setOnboarding(value); void getSettings().then(setSettings) }} onNavigate={open} onNotice={setNotice} /> : null
-      case 'settings.preference': return <AdvancedPage accounts={activeAccounts} onNotice={setNotice} />
+      case 'settings.preference': return <AdvancedPage focus="mapping" accounts={activeAccounts} onNotice={setNotice} />
       case 'settings.import': return <ImportPage openingDate={fiscalYearStart(settings?.fiscal_year_start_month ?? 1)} onNotice={setNotice} />
       case 'settings.activity': return <ActivityPage />
       case 'settings.access': return <AccessPage />
       case 'company.info': return <CompanyInfoPage profile={profile!} onNotice={setNotice} />
-      case 'settings.user': case 'settings.role': case 'settings.numbering':
-        return <ControlsPage profile={profile!} onNotice={setNotice} />
-      case 'company.project': return <ProjectsPage onNotice={setNotice} />
-      case 'company.currency': return <ModulePage kind="currency" accounts={activeAccounts} onNotice={setNotice} />
-      case 'company.department': return <AdvancedPage accounts={activeAccounts} onNotice={setNotice} />
+      case 'settings.user': return <ControlsPage focus="user" profile={profile!} scale={scale} onNotice={setNotice} />
+      case 'settings.role': return <ControlsPage focus="role" profile={profile!} scale={scale} onNotice={setNotice} />
+      case 'settings.numbering': return <ControlsPage focus="numbering" profile={profile!} scale={scale} onNotice={setNotice} />
+      case 'settings.integration': return <ControlsPage focus="integration" profile={profile!} scale={scale} onNotice={setNotice} />
+      case 'company.project': return <ProjectsPage scale={scale} onNotice={setNotice} />
+      case 'company.currency': return <ModulePage kind="currency" scale={scale} accounts={activeAccounts} onNotice={setNotice} />
+      case 'company.department': return <AdvancedPage focus="department" accounts={activeAccounts} onNotice={setNotice} />
       case 'cash.account': return <AdvancedPage focus="bank" accounts={accounts} onNotice={setNotice} />
       case 'cash.in': return <CashBankPage kind="RECEIPT" scale={scale} accounts={accounts} onNotice={setNotice} />
       case 'cash.out': return <CashBankPage kind="PAYMENT" scale={scale} accounts={accounts} onNotice={setNotice} />
       case 'cash.transfer': return <CashBankPage kind="TRANSFER" scale={scale} accounts={accounts} onNotice={setNotice} />
+      case 'cash.reconcile': return <BankMutationsPage scale={scale} accounts={activeAccounts} onNotice={setNotice} />
       case 'cash.history': return <CashBankPage kind="HISTORY" scale={scale} accounts={accounts} onNotice={setNotice} />
       case 'gl.journal': return <JournalPage accounts={activeAccounts} scale={scale} onSubmit={async (input) => { try { await createJournal(input); setNotice('Jurnal berhasil diposting.') } catch (error) { showError(error, setNotice); throw error } }} />
       case 'gl.account': return <AccountsPage accounts={accounts} scale={scale} onCreate={accountCreate} onUpdate={accountUpdate} onStatusChange={accountStatus} onDelete={accountDelete} />
       case 'gl.ledger': case 'reports.ledger': return <LedgerPage />
-      case 'sales.receipt': case 'purchase.payment': case 'sales.customer': case 'purchase.vendor': case 'reports.aging':
-        return <OperationsPage accounts={activeAccounts} onNotice={setNotice} />
+      case 'sales.receipt': return <OperationsPage focus="receipt" accounts={activeAccounts} scale={scale} onNotice={setNotice} />
+      case 'purchase.payment': return <OperationsPage focus="payment" accounts={activeAccounts} scale={scale} onNotice={setNotice} />
+      case 'sales.customer': return <OperationsPage focus="customer" accounts={activeAccounts} scale={scale} onNotice={setNotice} />
+      case 'purchase.vendor': return <OperationsPage focus="vendor" accounts={activeAccounts} scale={scale} onNotice={setNotice} />
+      case 'reports.aging': return <OperationsPage focus="aging" accounts={activeAccounts} scale={scale} onNotice={setNotice} />
       case 'sales.quote': return <DocumentsPage accounts={activeAccounts} documentType="SALES_QUOTE" scale={scale} onNotice={setNotice} />
       case 'sales.order': return <DocumentsPage accounts={activeAccounts} documentType="SALES_ORDER" scale={scale} onNotice={setNotice} />
       case 'sales.delivery': return <DocumentsPage accounts={activeAccounts} documentType="DELIVERY" scale={scale} onNotice={setNotice} />
@@ -205,22 +216,24 @@ export default function App() {
       case 'purchase.receipt': return <DocumentsPage accounts={activeAccounts} documentType="GOODS_RECEIPT" scale={scale} onNotice={setNotice} />
       case 'purchase.invoice': return <DocumentsPage accounts={activeAccounts} documentType="PURCHASE_INVOICE" scale={scale} onNotice={setNotice} />
       case 'purchase.return': return <DocumentsPage accounts={activeAccounts} documentType="PURCHASE_RETURN" scale={scale} onNotice={setNotice} />
-      case 'inventory.opening': return <DocumentsPage accounts={activeAccounts} initialAction="opening" scale={scale} onNotice={setNotice} />
-      case 'inventory.adjustment': return <DocumentsPage accounts={activeAccounts} initialAction="adjust" scale={scale} onNotice={setNotice} />
-      case 'inventory.transfer': case 'inventory.opnameresult': case 'inventory.stockbywarehouse':
-        return <DocumentsPage accounts={activeAccounts} scale={scale} onNotice={setNotice} />
+      case 'inventory.opening': return <DocumentsPage accounts={activeAccounts} stock="opening" scale={scale} onNotice={setNotice} />
+      case 'inventory.adjustment': return <DocumentsPage accounts={activeAccounts} stock="adjust" scale={scale} onNotice={setNotice} />
+      case 'inventory.transfer': return <DocumentsPage accounts={activeAccounts} stock="transfer" scale={scale} onNotice={setNotice} />
+      case 'inventory.opnameresult': return <DocumentsPage accounts={activeAccounts} stock="opname" scale={scale} onNotice={setNotice} />
+      case 'inventory.stockbywarehouse': return <DocumentsPage accounts={activeAccounts} stock="balance" scale={scale} onNotice={setNotice} />
       case 'inventory.category': return <ItemMasterPage kind="category" accounts={activeAccounts} onNotice={setNotice} />
       case 'inventory.brand': return <ItemMasterPage kind="brand" accounts={activeAccounts} onNotice={setNotice} />
-      case 'inventory.item': case 'inventory.warehouse': case 'inventory.unit':
-        return <ProductsPage accounts={activeAccounts} onNotice={setNotice} />
+      case 'inventory.item': return <ProductsPage focus="item" accounts={activeAccounts} onNotice={setNotice} />
+      case 'inventory.warehouse': return <ProductsPage focus="warehouse" accounts={activeAccounts} onNotice={setNotice} />
+      case 'inventory.unit': return <ProductsPage focus="unit" accounts={activeAccounts} onNotice={setNotice} />
       case 'inventory.joborder': case 'inventory.material': case 'inventory.rollover':
-        return <ModulePage kind="manufacturing" accounts={activeAccounts} onNotice={setNotice} />
-      case 'fa.asset': return <AssetsPage accounts={activeAccounts} onNotice={setNotice} />
+        return <ModulePage kind="manufacturing" scale={scale} accounts={activeAccounts} onNotice={setNotice} />
+      case 'fa.asset': return <AssetsPage scale={scale} accounts={activeAccounts} onNotice={setNotice} />
       case 'tax.indonesia': return <TaxSettingsPage scale={scale} onNavigate={open} onNotice={setNotice} />
       case 'tax.sptppn': return <VatPage scale={scale} onNotice={setNotice} />
       case 'tax.withholding': return <WithholdingPage accounts={activeAccounts} scale={scale} onNotice={setNotice} />
       case 'tax.fiscal': return <FiscalPage accounts={activeAccounts} scale={scale} onNotice={setNotice} />
-      case 'tax.payroll': return <ModulePage kind="payroll" accounts={activeAccounts} onNotice={setNotice} />
+      case 'tax.payroll': return <ModulePage kind="payroll" scale={scale} accounts={activeAccounts} onNotice={setNotice} />
       case 'reports.list': return <ReportsPage />
       case 'system.notification': return <NotificationsPage onNavigate={open} />
       case 'system.help': return <HelpPage />
@@ -232,13 +245,12 @@ export default function App() {
     <AccessProvider profile={profile}>
       <TaxModulesProvider organizationId={profile.organization_id}>
       <NotificationProvider onboarding={onboarding}>
-        <Shell tabs={tabs} active={active} onOpen={open} onClose={close} onActivate={setActive} onReorder={reorder} profile={profile} onLogout={logout}>
+        <Shell tabs={tabs} active={active} onOpen={open} onClose={close} onActivate={setActive} onReorder={reorder} profile={profile} onLogout={logout} billing={<BillingWidget profile={profile} />}>
           {notice && <div className="toast" role="status"><span>{notice}</span><button onClick={() => setNotice(null)} aria-label="Tutup notifikasi"><Icon name="close" className="size-4" /></button></div>}
           {tabs.map((tab) => (
             <TabPanel key={tab.key} tabKey={tab.key} hidden={tab.key !== active} setDirty={setDirty} rename={rename}>{render(tab.key)}</TabPanel>
           ))}
         </Shell>
-        <BillingWidget profile={profile} />
       </NotificationProvider>
       </TaxModulesProvider>
     </AccessProvider>

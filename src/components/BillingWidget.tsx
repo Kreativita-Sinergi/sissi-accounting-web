@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AxiosError } from 'axios'
 import { createBillingCheckout, getBillingOrder, getSubscription, listBillingOrders, type BillingHistoryOrder, type AccountingSubscription, type BillingCheckout } from '../api/billing'
 import { BillingHistory } from './BillingHistory'
+import { Icon } from './Icon'
+import { Modal } from './Modal'
+import { Button, cx } from './ui'
 import type { IdentityProfile } from '../api/auth'
 import type { ApiEnvelope } from '../types/accounting'
 
@@ -80,29 +83,39 @@ export function BillingWidget({ profile }: { profile: IdentityProfile }) {
   const active = subscription?.status === 'ACTIVE'
   const trial = subscription?.status === 'TRIAL'
   const trialDays = daysRemaining(subscription?.current_period_end)
+  const urgent = trial && trialDays <= 7
+  const inactive = subscription !== null && !active && !trial
+  const chip = active ? `Aktif sampai ${formatShortDate(subscription.current_period_end)}`
+    : trial ? `Masa coba ${trialDays} hari lagi`
+      : inactive ? 'Perpanjang langganan' : 'Langganan'
+
   return <>
-    <button className={`billing-launcher ${active ? 'is-active' : trial ? 'is-trial' : ''}`} type="button" onClick={() => setOpen(true)}>
-      <span>{active ? '✓' : trial ? '◷' : '◇'}</span><div><small>{active ? 'LANGGANAN' : trial ? 'TRIAL' : 'LANGGANAN'}</small><strong>{active ? `Aktif s.d. ${formatShortDate(subscription?.current_period_end)}` : trial ? `${trialDays} hari tersisa` : 'Rp300.000 / bulan'}</strong></div>
+    <button className={cx('billing-chip', (urgent || inactive) && 'is-urgent')} type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" title="Lihat langganan">
+      <Icon name={active ? 'check' : 'clock'} /><span className="max-sm:sr-only">{chip}</span>{trial && <span className="sm:hidden" aria-hidden="true">{trialDays} hari</span>}
     </button>
-    {open && <div className="billing-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false) }}>
-      <section className="billing-modal" role="dialog" aria-modal="true" aria-labelledby="billing-title">
-        <button className="billing-close" type="button" aria-label="Tutup" onClick={() => setOpen(false)}>×</button>
-        <p className="eyebrow">SISSI ACCOUNTING</p>
-        <h2 id="billing-title">Satu paket untuk pembukuan yang lengkap.</h2>
-        <div className="billing-price"><strong>Rp300.000</strong><span>/ bulan</span></div>
-        <p className="billing-description">Pembayaran berlaku untuk satu organisasi selama satu bulan dan tidak diperpanjang otomatis. Pajak tidak dikenakan; total pembayaran Rp300.000.</p>
-        <ul><li>Seluruh modul Accounting</li><li>Kolaborasi dan kontrol akses tim</li><li>Laporan, ekspor, dan audit trail</li><li>Integrasi Sissi Kasir opsional</li></ul>
-        {trial && <div className="billing-status trial"><span>◷</span><div><strong>Masa trial aktif</strong><small>{trialDays} hari tersisa · berakhir {formatDate(subscription.current_period_end)}</small></div></div>}
-        {active && <div className="billing-status success"><span>✓</span><div><strong>Langganan aktif</strong><small>Berlaku sampai {formatDate(subscription.current_period_end)}</small></div></div>}
-        {order?.status === 'PENDING' && <div className="billing-status pending"><span>↗</span><div><strong>Menunggu pembayaran</strong><small>Selesaikan checkout pada halaman pembayaran yang terbuka.</small></div><a href={order.payment_url} target="_blank" rel="noreferrer">Buka lagi</a></div>}
-        {order?.status === 'PAID' && <div className="billing-status success"><span>✓</span><div><strong>Pembayaran berhasil</strong><small>Masa aktif organisasi sudah diperbarui.</small></div></div>}
-        {error && <div className="auth-error">{error}</div>}
-        <button className="billing-pay" type="button" disabled={loading || order?.status === 'PENDING'} onClick={() => void checkout()}>{loading ? 'Menyiapkan pembayaran…' : active ? 'Perpanjang 1 bulan' : 'Bayar Rp300.000'} <span>→</span></button>
-        <small className="billing-footnote">Checkout diproses melalui payment gateway. Status akan diperbarui otomatis setelah pembayaran dikonfirmasi.</small>
-        <BillingHistory orders={history} loading={historyLoading} error={historyError} onRefresh={() => void refreshHistory()} />
-      </section>
-    </div>}
+    <Modal
+      open={open}
+      title="Langganan Sissi Accounting"
+      onClose={() => setOpen(false)}
+      footer={<Button type="button" disabled={loading || order?.status === 'PENDING'} onClick={() => void checkout()}>{loading ? 'Menyiapkan pembayaran…' : active ? 'Perpanjang 1 bulan' : 'Bayar Rp300.000'}</Button>}
+    >
+      {trial && <Status tone="warning" title="Masa coba masih berjalan" body={`${trialDays} hari lagi, berakhir ${formatDate(subscription.current_period_end)}.`} />}
+      {active && <Status tone="success" title="Langganan aktif" body={`Berlaku sampai ${formatDate(subscription.current_period_end)}.`} />}
+      {order?.status === 'PENDING' && <Status tone="warning" title="Menunggu pembayaran" body={<>Selesaikan di halaman pembayaran yang terbuka. <a className="link-button" href={order.payment_url} target="_blank" rel="noreferrer">Buka halaman pembayaran</a></>} />}
+      {order?.status === 'PAID' && <Status tone="success" title="Pembayaran berhasil" body="Masa aktif perusahaan sudah diperbarui." />}
+      {error && <p className="modal-error" role="alert">{error}</p>}
+      <div className="billing-price"><strong>Rp300.000</strong><span>per bulan, untuk satu perusahaan</span></div>
+      <p className="billing-description">Tidak diperpanjang otomatis dan tidak ditambah pajak. Status diperbarui sendiri setelah pembayaran dikonfirmasi.</p>
+      <ul className="billing-includes">
+        {['Semua modul Accounting', 'Akun tim dan pengaturan hak akses', 'Laporan, unduhan data, dan log aktivitas', 'Sambungan ke Sissi Kasir bila dibutuhkan'].map((item) => <li key={item}><Icon name="check" />{item}</li>)}
+      </ul>
+      <BillingHistory orders={history} loading={historyLoading} error={historyError} onRefresh={() => void refreshHistory()} />
+    </Modal>
   </>
+}
+
+function Status({ tone, title, body }: { tone: 'success' | 'warning'; title: string; body: ReactNode }) {
+  return <div className={`notice is-${tone}`} role="status"><Icon name={tone === 'success' ? 'check' : 'clock'} /><div><strong>{title}</strong><p>{body}</p></div></div>
 }
 
 function formatDate(value: string | null | undefined) {

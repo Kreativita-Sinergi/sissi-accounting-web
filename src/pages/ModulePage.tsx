@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   completeManufacturing, listFXRates, listManufacturingOrders,
   listPayrollRuns, postPayroll, remeasureFX, saveForeignBalance, saveFXRate,
@@ -6,26 +6,24 @@ import {
 import type { Account, FXRate, ManufacturingOrder, PayrollRun } from '../types/accounting'
 import { listItems, listWarehouses } from '../api/operations'
 import type { Item, Warehouse } from '../types/operations'
-import { Badge, Button, PageHeader } from '../components/ui'
+import { Badge, Button, MoneyInput, PageHeader } from '../components/ui'
 import { AddButton, DataTable, TablePanel, type Column } from '../components/DataTable'
 import { FormModal, messageOf } from '../components/Modal'
+import { localToday } from '../lib/period'
+import { decimal, formatDate, formatMinor, formatMoney, formatRate, rateToFraction } from '../lib/money'
+import { postingStatusLabel } from '../lib/labels'
 
 type Kind = 'payroll' | 'manufacturing' | 'currency'
 
-const today = new Date().toISOString().slice(0, 10)
-const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
+const today = localToday()
 const value = (form: FormData, key: string) => String(form.get(key) ?? '')
 
-export function ModulePage({ kind, accounts, onNotice }: { kind: Kind; accounts: Account[]; onNotice: (value: string) => void }) {
-  if (kind === 'payroll') return <Payroll accounts={accounts} onNotice={onNotice} />
-  if (kind === 'manufacturing') return <Manufacturing accounts={accounts} onNotice={onNotice} />
-  return <Currency accounts={accounts} onNotice={onNotice} />
-}
+type ModuleProps = { accounts: Account[]; scale: number; onNotice: (value: string) => void }
 
-function PageHead({ eyebrow, title, description, badge, action }: { eyebrow: string; title: string; description: string; badge: string; action?: ReactNode }) {
-  return <>
-    <PageHeader eyebrow={eyebrow} title={title} description={description} action={<div className="page-actions"><Badge tone="info">{badge}</Badge>{action}</div>} />
-  </>
+export function ModulePage({ kind, ...props }: { kind: Kind } & ModuleProps) {
+  if (kind === 'payroll') return <Payroll {...props} />
+  if (kind === 'manufacturing') return <Manufacturing {...props} />
+  return <Currency {...props} />
 }
 
 function AccountSelect({ name, accounts, types }: { name: string; accounts: Account[]; types?: string[] }) {
@@ -64,57 +62,53 @@ function useModuleForm(refresh: () => Promise<void>, onNotice: (value: string) =
   return { saving, formError, setFormError, save }
 }
 
-function Payroll({ accounts, onNotice }: { accounts: Account[]; onNotice: (value: string) => void }) {
+type Employee = { key: string; employee_reference: string; employee_name: string; gross: string; deductions: string; employer_contributions: string }
+const newEmployee = (): Employee => ({ key: crypto.randomUUID(), employee_reference: '', employee_name: '', gross: '', deductions: '0', employer_contributions: '0' })
+
+function Payroll({ accounts, scale, onNotice }: ModuleProps) {
+  const money = (value: number) => formatMinor(value, scale)
   const [rows, setRows] = useState<PayrollRun[]>([])
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState(false)
+  const [employees, setEmployees] = useState([newEmployee()])
+  const setEmployee = (key: string, patch: Partial<Employee>) => setEmployees((current) => current.map((row) => row.key === key ? { ...row, ...patch } : row))
 
   async function refresh() { setRows(await listPayrollRuns().catch(() => [])); setLoading(false) }
   useEffect(() => { void refresh() }, [])
   const form = useModuleForm(refresh, onNotice)
 
   const columns: Array<Column<PayrollRun>> = [
-    { header: 'Periode', cell: (run) => `${run.period_start.slice(0, 10)} – ${run.period_end.slice(0, 10)}` },
-    { header: 'Tanggal bayar', cell: (run) => run.payment_date.slice(0, 10) },
-    { header: 'Gross', align: 'right', className: 'mono', cell: (run) => money.format(run.gross_minor) },
-    { header: 'Potongan', align: 'right', className: 'mono', cell: (run) => money.format(run.employee_deductions_minor) },
-    { header: 'Status', cell: (run) => <Badge tone={run.status === 'POSTED' ? 'success' : 'neutral'}>{run.status}</Badge> },
-    { header: 'Net', align: 'right', className: 'mono', cell: (run) => money.format(run.net_minor) },
+    { header: 'Periode', cell: (run) => `${formatDate(run.period_start)} – ${formatDate(run.period_end)}` },
+    { header: 'Tanggal bayar', cell: (run) => formatDate(run.payment_date) },
+    { header: 'Gaji kotor', align: 'right', className: 'mono', cell: (run) => money(run.gross_minor) },
+    { header: 'Potongan', align: 'right', className: 'mono', cell: (run) => money(run.employee_deductions_minor) },
+    { header: 'Status', cell: (run) => <Badge tone={run.status === 'POSTED' ? 'success' : 'neutral'}>{postingStatusLabel(run.status)}</Badge> },
+    { header: 'Dibayar', align: 'right', className: 'mono', cell: (run) => money(run.net_minor) },
   ]
 
   return (
     <section>
-      <PageHead
-        eyebrow="PAYROLL ACCOUNTING"
-        title="Posting payroll tanpa jurnal bayangan"
-        description="Gross pay, potongan karyawan, kontribusi perusahaan, liability, dan pembayaran bersih tersimpan atomik."
-        badge="Journal-backed"
-        action={<AddButton onClick={() => { setOpen(true); form.setFormError(null) }}>Run payroll</AddButton>}
+      <PageHeader
+        title="Penggajian"
+        description="Catat gaji karyawan. Beban gaji, potongan, dan pembayarannya langsung dijurnal."
+        action={<AddButton onClick={() => { setEmployees([newEmployee()]); setOpen(true); form.setFormError(null) }}>Catat penggajian</AddButton>}
       />
-      <div className="stat-strip">
-        <div><span>Total run</span><strong>{rows.length}</strong></div>
-        <div><span>Gross terakhir</span><strong>{money.format(rows[0]?.gross_minor ?? 0)}</strong></div>
-        <div><span>Net terakhir</span><strong>{money.format(rows[0]?.net_minor ?? 0)}</strong></div>
-      </div>
 
       <TablePanel
-        title="Riwayat payroll"
-        description="Setiap run tercatat sebagai jurnal berimbang."
-        badge={`${rows.length} run`}
+        title="Riwayat penggajian"
+        badge={`${rows.length} kali`}
         className="!mt-0"
-        action={<AddButton onClick={() => { setOpen(true); form.setFormError(null) }}>Run payroll</AddButton>}
       >
-        <DataTable columns={columns} rows={rows} keyOf={(run) => run.id} loading={loading} emptyIcon="payroll" empty="Belum ada payroll run." />
+        <DataTable columns={columns} rows={rows} keyOf={(run) => run.id} loading={loading} emptyIcon="payroll" empty="Belum ada penggajian." />
       </TablePanel>
 
       <FormModal
         open={open}
         formKey="payroll"
         size="lg"
-        eyebrow="PAYROLL"
-        title="Run payroll baru"
-        description="Payroll langsung diposting sebagai jurnal berimbang dan tidak dapat dibatalkan."
-        submitLabel="Post payroll"
+        title="Catat penggajian"
+        description="Jurnalnya langsung dibuat dan tidak bisa dibatalkan, jadi periksa angkanya lebih dulu."
+        submitLabel="Simpan penggajian"
         busy={form.saving}
         error={form.formError}
         onClose={() => setOpen(false)}
@@ -127,15 +121,9 @@ function Payroll({ accounts, onNotice }: { accounts: Account[]; onNotice: (value
             contribution_expense_account_id: value(values, 'contribution'),
             payroll_liability_account_id: value(values, 'liability'),
             payment_account_id: value(values, 'cash'),
-            items: [{
-              employee_reference: value(values, 'employee_ref'),
-              employee_name: value(values, 'employee_name'),
-              gross: value(values, 'gross'),
-              deductions: value(values, 'deductions'),
-              employer_contributions: value(values, 'employer'),
-            }],
+            items: employees.map((row) => ({ employee_reference: row.employee_reference, employee_name: row.employee_name, gross: row.gross, deductions: row.deductions, employer_contributions: row.employer_contributions })),
           }),
-          'Payroll diposting sebagai jurnal berimbang.',
+          'Penggajian tercatat dan jurnalnya sudah dibuat.',
           () => setOpen(false),
         )}
       >
@@ -146,23 +134,30 @@ function Payroll({ accounts, onNotice }: { accounts: Account[]; onNotice: (value
         </div>
         <fieldset>
           <legend>Karyawan</legend>
-          <div className="form-row">
-            <label>ID karyawan<input name="employee_ref" required placeholder="EMP-001" /></label>
-            <label>Nama karyawan<input name="employee_name" required /></label>
-          </div>
-          <div className="form-row">
-            <label>Gross<input name="gross" required inputMode="numeric" /></label>
-            <label>Potongan<input name="deductions" defaultValue="0" inputMode="numeric" /></label>
-            <label>Kontribusi perusahaan<input name="employer" defaultValue="0" inputMode="numeric" /></label>
+          {employees.map((employee, index) => <div className="grid gap-3 border-b border-slate-200 pb-4" key={employee.key}>
+            <div className="form-row">
+              <label>Nama karyawan<input required value={employee.employee_name} onChange={(event) => setEmployee(employee.key, { employee_name: event.target.value })} /></label>
+              <label>Nomor karyawan<input required placeholder="EMP-001" value={employee.employee_reference} onChange={(event) => setEmployee(employee.key, { employee_reference: event.target.value })} /></label>
+            </div>
+            <div className="form-row">
+              <label>Gaji kotor<MoneyInput required value={employee.gross} onChange={(gross) => setEmployee(employee.key, { gross })} /></label>
+              <label>Potongan karyawan<MoneyInput value={employee.deductions} onChange={(deductions) => setEmployee(employee.key, { deductions })} /></label>
+              <label>Iuran perusahaan<MoneyInput value={employee.employer_contributions} onChange={(employer_contributions) => setEmployee(employee.key, { employer_contributions })} /></label>
+            </div>
+            {employees.length > 1 && <Button type="button" variant="ghost" icon="trash" className="justify-self-start" aria-label={`Hapus karyawan ${index + 1}`} onClick={() => setEmployees((current) => current.filter((row) => row.key !== employee.key))}>Hapus</Button>}
+          </div>)}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button type="button" variant="secondary" icon="plus" onClick={() => setEmployees((current) => [...current, newEmployee()])}>Tambah karyawan</Button>
+            <strong className="text-[13px]">Total dibayar {formatMoney(employees.reduce((sum, row) => sum + decimal(row.gross) - decimal(row.deductions || '0'), 0), scale)}</strong>
           </div>
         </fieldset>
         <fieldset>
           <legend>Akun jurnal</legend>
           <div className="form-row">
             <label>Beban gaji<AccountSelect name="salary" accounts={accounts} types={['EXPENSE']} /></label>
-            <label>Beban kontribusi<AccountSelect name="contribution" accounts={accounts} types={['EXPENSE']} /></label>
-            <label>Utang payroll<AccountSelect name="liability" accounts={accounts} types={['LIABILITY']} /></label>
-            <label>Akun pembayaran<AccountSelect name="cash" accounts={accounts} types={['ASSET']} /></label>
+            <label>Beban iuran perusahaan<AccountSelect name="contribution" accounts={accounts} types={['EXPENSE']} /></label>
+            <label>Utang gaji dan potongan<AccountSelect name="liability" accounts={accounts} types={['LIABILITY']} /></label>
+            <label>Dibayar dari<AccountSelect name="cash" accounts={accounts} types={['ASSET']} /></label>
           </div>
         </fieldset>
       </FormModal>
@@ -170,7 +165,8 @@ function Payroll({ accounts, onNotice }: { accounts: Account[]; onNotice: (value
   )
 }
 
-function Manufacturing({ accounts, onNotice }: { accounts: Account[]; onNotice: (value: string) => void }) {
+function Manufacturing({ accounts, scale, onNotice }: ModuleProps) {
+  const money = (value: number) => formatMinor(value, scale)
   const [items, setItems] = useState<Item[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [materials, setMaterials] = useState([{ item_id: '', warehouse_id: '', quantity: '' }])
@@ -189,41 +185,36 @@ function Manufacturing({ accounts, onNotice }: { accounts: Account[]; onNotice: 
   const form = useModuleForm(refresh, onNotice)
 
   const columns: Array<Column<ManufacturingOrder>> = [
-    { header: 'Order', className: 'mono', cell: (order) => order.order_number },
+    { header: 'Nomor', className: 'mono', cell: (order) => order.order_number },
     { header: 'Produk', cell: (order) => <strong>{order.product_reference}</strong> },
-    { header: 'Tanggal', cell: (order) => order.completion_date.slice(0, 10) },
-    { header: 'Status', cell: (order) => <Badge tone={order.status === 'COMPLETED' ? 'success' : 'neutral'}>{order.status}</Badge> },
-    { header: 'Nilai barang jadi', align: 'right', className: 'mono', cell: (order) => money.format(order.finished_goods_minor) },
+    { header: 'Tanggal', cell: (order) => formatDate(order.completion_date) },
+    { header: 'Status', cell: (order) => <Badge tone={order.status === 'COMPLETED' ? 'success' : 'neutral'}>{postingStatusLabel(order.status)}</Badge> },
+    { header: 'Nilai barang jadi', align: 'right', className: 'mono', cell: (order) => money(order.finished_goods_minor) },
   ]
 
   return (
     <section>
-      <PageHead
-        eyebrow="MANUFACTURING ACCOUNTING"
-        title="Biaya produksi yang bisa ditelusuri"
-        description="Material, tenaga kerja langsung, dan overhead diserap ke persediaan barang jadi dalam satu transaksi."
-        badge="Atomic costing"
-        action={<AddButton onClick={() => { setOpen(true); form.setFormError(null) }}>Selesaikan order</AddButton>}
+      <PageHeader
+        title="Penyelesaian produksi"
+        description="Catat produksi yang sudah jadi. Bahan berkurang, barang jadi bertambah, dan biayanya langsung dijurnal."
+        action={<AddButton onClick={() => { setMaterials([{ item_id: '', warehouse_id: '', quantity: '' }]); setOpen(true); form.setFormError(null) }}>Catat produksi selesai</AddButton>}
       />
 
       <TablePanel
-        title="Production orders"
-        description="Order yang biayanya sudah diserap ke barang jadi."
-        badge={`${rows.length} order`}
+        title="Produksi selesai"
+        badge={`${rows.length} pekerjaan`}
         className="!mt-0"
-        action={<AddButton onClick={() => { setOpen(true); form.setFormError(null) }}>Selesaikan order</AddButton>}
       >
-        <DataTable columns={columns} rows={rows} keyOf={(order) => order.id} loading={loading} emptyIcon="manufacturing" empty="Belum ada order produksi selesai." />
+        <DataTable columns={columns} rows={rows} keyOf={(order) => order.id} loading={loading} emptyIcon="manufacturing" empty="Belum ada produksi yang selesai." />
       </TablePanel>
 
       <FormModal
         open={open}
         formKey="manufacturing"
         size="lg"
-        eyebrow="PRODUCTION ORDER"
-        title="Selesaikan production order"
-        description="Penyelesaian order memindahkan seluruh biaya ke persediaan barang jadi dan tidak dapat dibatalkan."
-        submitLabel="Selesaikan & post"
+        title="Catat produksi selesai"
+        description="Semua biaya dipindahkan ke persediaan barang jadi. Setelah disimpan tidak bisa dibatalkan."
+        submitLabel="Simpan produksi"
         busy={form.saving}
         error={form.formError}
         onClose={() => setOpen(false)}
@@ -244,32 +235,32 @@ function Manufacturing({ accounts, onNotice }: { accounts: Account[]; onNotice: 
             labor_account_id: value(values, 'labor_account'),
             overhead_account_id: value(values, 'overhead_account'),
           }),
-          'Order produksi selesai dan biaya dipindahkan ke barang jadi.',
+          'Produksi tercatat dan stok barang jadi sudah bertambah.',
           () => setOpen(false),
         )}
       >
         <div className="form-row">
-          <label>Nomor order<input name="order" required placeholder="MO-2026-001" /></label>
+          <label>Nomor pekerjaan<input name="order" required placeholder="MO-2026-001" /></label>
           <label>Barang jadi<select name="product" required defaultValue=""><option value="">Pilih barang jadi</option>{items.map((item) => <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>)}</select></label>
           <label>Gudang barang jadi<select name="warehouse" required defaultValue=""><option value="">Pilih gudang</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} · {warehouse.name}</option>)}</select></label>
           <label>Tanggal selesai<input name="date" type="date" defaultValue={today} required /></label>
-          <label>Qty<input name="qty" type="number" min="1" required /></label>
+          <label>Jumlah jadi<input name="qty" type="number" min="1" required /></label>
         </div>
         <fieldset>
           <legend>Rincian bahan yang dipakai</legend>
-          {materials.map((material, index) => <div className="form-row" key={index}>
+          {materials.map((material, index) => <div className="form-row material-row" key={index}>
             <label>Bahan<select required value={material.item_id} onChange={(event) => setMaterials((rows) => rows.map((row, i) => i === index ? { ...row, item_id: event.target.value } : row))}><option value="">Pilih bahan</option>{items.map((item) => <option key={item.id} value={item.id}>{item.sku} · {item.name}</option>)}</select></label>
             <label>Gudang bahan<select required value={material.warehouse_id} onChange={(event) => setMaterials((rows) => rows.map((row, i) => i === index ? { ...row, warehouse_id: event.target.value } : row))}><option value="">Pilih gudang</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} · {warehouse.name}</option>)}</select></label>
             <label>Kuantitas<input required type="number" min="0.000001" step="0.000001" value={material.quantity} onChange={(event) => setMaterials((rows) => rows.map((row, i) => i === index ? { ...row, quantity: event.target.value } : row))} /></label>
-            <Button type="button" variant="ghost" disabled={materials.length === 1} onClick={() => setMaterials((rows) => rows.filter((_, i) => i !== index))}>Hapus bahan</Button>
+            <Button type="button" variant="ghost" disabled={materials.length === 1} onClick={() => setMaterials((rows) => rows.filter((_, i) => i !== index))}>Hapus</Button>
           </div>)}
           <Button type="button" variant="secondary" onClick={() => setMaterials((rows) => [...rows, { item_id: '', warehouse_id: '', quantity: '' }])}>Tambah bahan</Button>
         </fieldset>
         <fieldset><legend>Komponen biaya</legend>
           <div className="form-row">
-            <p className="modal-note">Nilai bahan dihitung dari stok dan metode biaya barang. Kuantitas bahan menggunakan satuan dasar.</p>
-            <label>Tenaga kerja<input name="labor" defaultValue="0" inputMode="numeric" /></label>
-            <label>Overhead<input name="overhead" defaultValue="0" inputMode="numeric" /></label>
+            <p className="modal-note">Nilai bahan dihitung dari harga pokok stoknya, memakai satuan dasar barang.</p>
+            <label>Tenaga kerja<MoneyInput name="labor" defaultValue="0" /></label>
+            <label>Biaya pabrik lain (overhead)<MoneyInput name="overhead" defaultValue="0" /></label>
           </div>
         </fieldset>
         <fieldset>
@@ -277,8 +268,8 @@ function Manufacturing({ accounts, onNotice }: { accounts: Account[]; onNotice: 
           <div className="form-row">
             <label>Barang jadi<AccountSelect name="fg_account" accounts={accounts} types={['ASSET']} /></label>
             <label>Bahan baku<AccountSelect name="raw_account" accounts={accounts} types={['ASSET']} /></label>
-            <label>Absorpsi tenaga kerja<AccountSelect name="labor_account" accounts={accounts} /></label>
-            <label>Absorpsi overhead<AccountSelect name="overhead_account" accounts={accounts} /></label>
+            <label>Lawan biaya tenaga kerja<AccountSelect name="labor_account" accounts={accounts} /></label>
+            <label>Lawan biaya pabrik lain<AccountSelect name="overhead_account" accounts={accounts} /></label>
           </div>
         </fieldset>
       </FormModal>
@@ -286,7 +277,7 @@ function Manufacturing({ accounts, onNotice }: { accounts: Account[]; onNotice: 
   )
 }
 
-function Currency({ accounts, onNotice }: { accounts: Account[]; onNotice: (value: string) => void }) {
+function Currency({ accounts, onNotice }: ModuleProps) {
   const [rates, setRates] = useState<FXRate[]>([])
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState<'rate' | 'balance' | 'remeasure' | null>(null)
@@ -297,31 +288,27 @@ function Currency({ accounts, onNotice }: { accounts: Account[]; onNotice: (valu
 
   const columns: Array<Column<FXRate>> = [
     { header: 'Mata uang', cell: (rate) => <strong>{rate.currency_code}</strong> },
-    { header: 'Tanggal', cell: (rate) => rate.rate_date.slice(0, 10) },
-    { header: 'Exact rate', className: 'mono', cell: (rate) => `${rate.rate_numerator} / ${rate.rate_denominator}` },
+    { header: 'Tanggal', cell: (rate) => formatDate(rate.rate_date) },
+    { header: 'Rupiah per 1 unit', align: 'right', className: 'mono', cell: (rate) => formatRate(rate.rate_numerator, rate.rate_denominator) },
     { header: 'Sumber', cell: (rate) => rate.source },
   ]
 
   return (
     <section>
-      <PageHead
-        eyebrow="MULTI-CURRENCY"
-        title="Kurs presisi, selisih transparan"
-        description="Simpan kurs sebagai pecahan exact, catat carrying amount, lalu post unrealized gain/loss pada penutupan periode."
-        badge="Functional currency · IDR"
+      <PageHeader
+        title="Mata uang"
+        description="Simpan kurs dan saldo valuta asing, lalu sesuaikan nilainya ke rupiah di akhir periode."
         action={<div className="page-actions">
           <Button variant="secondary" icon="plus" onClick={() => { setModal('balance'); form.setFormError(null) }}>Saldo valuta</Button>
-          <Button variant="secondary" icon="refresh" onClick={() => { setModal('remeasure'); form.setFormError(null) }} disabled={rates.length === 0}>Remeasure</Button>
+          <Button variant="secondary" icon="refresh" onClick={() => { setModal('remeasure'); form.setFormError(null) }} disabled={rates.length === 0}>Sesuaikan kurs</Button>
           <AddButton onClick={() => { setModal('rate'); form.setFormError(null) }}>Kurs baru</AddButton>
         </div>}
       />
 
       <TablePanel
         title="Kurs tersimpan"
-        description="Kurs disimpan sebagai pecahan exact agar tidak ada pembulatan tersembunyi."
         badge={`${rates.length} kurs`}
         className="!mt-0"
-        action={<AddButton onClick={() => { setModal('rate'); form.setFormError(null) }}>Kurs baru</AddButton>}
       >
         <DataTable columns={columns} rows={rates} keyOf={(rate) => rate.id} loading={loading} emptyIcon="currency" empty="Belum ada kurs valuta." />
       </TablePanel>
@@ -330,9 +317,8 @@ function Currency({ accounts, onNotice }: { accounts: Account[]; onNotice: (valu
         open={modal === 'rate'}
         formKey="fx-rate"
         size="sm"
-        eyebrow="KURS"
-        title="Kurs penutupan"
-        description="Menyimpan kurs untuk mata uang dan tanggal yang sama akan menimpa kurs sebelumnya."
+        title="Kurs baru"
+        description="Kurs lama dengan mata uang dan tanggal yang sama akan diganti."
         submitLabel="Simpan kurs"
         busy={form.saving}
         error={form.formError}
@@ -341,11 +327,11 @@ function Currency({ accounts, onNotice }: { accounts: Account[]; onNotice: (valu
           () => saveFXRate({
             currency_code: value(values, 'currency'),
             rate_date: value(values, 'date'),
-            rate_numerator: Number(value(values, 'numerator')),
-            rate_denominator: Number(value(values, 'denominator')),
+            rate_numerator: rateToFraction(value(values, 'rate')).numerator,
+            rate_denominator: rateToFraction(value(values, 'rate')).denominator,
             source: value(values, 'source'),
           }),
-          'Kurs exact tersimpan.',
+          'Kurs tersimpan.',
           () => setModal(null),
         )}
       >
@@ -354,20 +340,17 @@ function Currency({ accounts, onNotice }: { accounts: Account[]; onNotice: (valu
           <label>Tanggal<input name="date" type="date" defaultValue={today} required /></label>
         </div>
         <div className="form-row">
-          <label>Numerator<input name="numerator" type="number" min="1" required placeholder="1650000" /></label>
-          <label>Denominator<input name="denominator" type="number" min="1" required placeholder="100" /></label>
+          <label>Kurs (Rp per 1 unit)<MoneyInput name="rate" required placeholder="16.500" /></label>
         </div>
-        <label>Sumber<input name="source" required placeholder="Bank Indonesia / contract rate" /></label>
-        <p className="modal-note">Contoh: 1 USD = Rp 16.500 ditulis sebagai numerator 1650000 dan denominator 100.</p>
+        <label>Sumber<input name="source" required placeholder="Bank Indonesia" /></label>
       </FormModal>
 
       <FormModal
         open={modal === 'balance'}
         formKey="fx-balance"
         size="sm"
-        eyebrow="SALDO VALUTA"
         title="Saldo valuta asing"
-        description="Carrying amount adalah nilai rupiah yang sudah tercatat di buku untuk saldo valuta tersebut."
+        description="Isi saldo valutanya dan nilai rupiah yang tercatat di buku saat ini."
         submitLabel="Simpan saldo"
         busy={form.saving}
         error={form.formError}
@@ -386,8 +369,8 @@ function Currency({ accounts, onNotice }: { accounts: Account[]; onNotice: (valu
         <label>Akun<AccountSelect name="account" accounts={accounts} types={['ASSET', 'LIABILITY']} /></label>
         <div className="form-row">
           <label>Mata uang<input name="currency" maxLength={3} placeholder="USD" required /></label>
-          <label>Saldo valuta<input name="foreign" inputMode="numeric" required /></label>
-          <label>Carrying amount IDR<input name="base" inputMode="numeric" required /></label>
+          <label>Saldo valuta<MoneyInput name="foreign" required /></label>
+          <label>Nilai tercatat (Rp)<MoneyInput name="base" required /></label>
         </div>
       </FormModal>
 
@@ -395,10 +378,9 @@ function Currency({ accounts, onNotice }: { accounts: Account[]; onNotice: (valu
         open={modal === 'remeasure'}
         formKey="fx-remeasure"
         size="sm"
-        eyebrow="REMEASUREMENT"
-        title="Post remeasurement"
-        description="Selisih antara carrying amount dan nilai kurs terpilih diposting sebagai gain atau loss."
-        submitLabel="Post remeasurement"
+        title="Sesuaikan ke kurs terbaru"
+        description="Selisih nilai tercatat dengan kurs yang dipilih dijurnal sebagai laba atau rugi selisih kurs."
+        submitLabel="Jurnal selisih kurs"
         busy={form.saving}
         error={form.formError}
         onClose={() => setModal(null)}
@@ -408,18 +390,18 @@ function Currency({ accounts, onNotice }: { accounts: Account[]; onNotice: (valu
             remeasurement_date: value(values, 'date'),
             gain_loss_account_id: value(values, 'gain_loss'),
           }),
-          'Remeasurement diposting.',
+          'Selisih kurs sudah dijurnal.',
           () => setModal(null),
         )}
       >
         <label>Kurs
           <select name="rate" required defaultValue="">
             <option value="" disabled>Pilih kurs</option>
-            {rates.map((rate) => <option value={rate.id} key={rate.id}>{rate.currency_code} · {rate.rate_date.slice(0, 10)} · {rate.rate_numerator}/{rate.rate_denominator}</option>)}
+            {rates.map((rate) => <option value={rate.id} key={rate.id}>{rate.currency_code} · {formatDate(rate.rate_date)} · {formatRate(rate.rate_numerator, rate.rate_denominator)}</option>)}
           </select>
         </label>
         <label>Tanggal<input name="date" type="date" defaultValue={today} required /></label>
-        <label>Akun gain/loss<AccountSelect name="gain_loss" accounts={accounts} types={['OTHER_INCOME', 'OTHER_EXPENSE']} /></label>
+        <label>Akun laba/rugi selisih kurs<AccountSelect name="gain_loss" accounts={accounts} types={['OTHER_INCOME', 'OTHER_EXPENSE']} /></label>
       </FormModal>
     </section>
   )

@@ -9,13 +9,34 @@ import { AddButton, DataTable, SearchInput, StatusPill, TablePanel, type Column 
 import { FieldHint } from '../components/FieldHint'
 import { ConfirmDialog, FormModal, messageOf, useConfirm } from '../components/Modal'
 import { useLedgerRefresh, useMasterRefresh } from '../lib/refresh'
+import { useCanWrite } from '../lib/rbac'
+import { localToday as today } from '../lib/period'
+import { formatDate, formatMinor, formatRate, fromMinor, rateToFraction } from '../lib/money'
+import { contactTypeLabel, paymentStatusLabel } from '../lib/labels'
 
 type OpenItemRow = OpenItem & { kind: 'receivables' | 'payables' }
 
-const today = () => new Date().toISOString().slice(0, 10)
-const rupiah = (value: number) => value.toLocaleString('id-ID')
+export type OperationsFocus = 'receipt' | 'payment' | 'customer' | 'vendor' | 'aging'
 
-export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; onNotice: (value: string) => void }) {
+/** Satu halaman per menu: judul, isi, dan tombolnya mengikuti menu yang dibuka. */
+const pageCopy: Record<OperationsFocus, { title: string; description: string }> = {
+  receipt: { title: 'Penerimaan pembayaran', description: 'Catat uang yang diterima dari pelanggan untuk faktur yang belum lunas.' },
+  payment: { title: 'Pembayaran pembelian', description: 'Catat pembayaran ke pemasok untuk faktur yang belum lunas.' },
+  customer: { title: 'Pelanggan', description: 'Data pelanggan yang dipakai di penawaran, pesanan, dan faktur penjualan.' },
+  vendor: { title: 'Pemasok', description: 'Data pemasok yang dipakai di pesanan dan faktur pembelian.' },
+  aging: { title: 'Piutang & utang', description: 'Tagihan yang belum lunas, dikelompokkan menurut umur jatuh temponya.' },
+}
+const agingBuckets = [
+  ['current_minor', 'Belum jatuh tempo'], ['days_1_30_minor', '1–30 hari'], ['days_31_60_minor', '31–60 hari'],
+  ['days_61_90_minor', '61–90 hari'], ['over_90_minor', 'Lebih dari 90 hari'],
+] as const
+
+export function OperationsPage({ focus, accounts, scale, onNotice }: { focus: OperationsFocus; accounts: Account[]; scale: number; onNotice: (value: string) => void }) {
+  const money = (value: number) => formatMinor(value, scale)
+  const contactsPage = focus === 'customer' || focus === 'vendor'
+  const contactKind = focus === 'customer' || focus === 'receipt' ? 'CUSTOMER' : 'SUPPLIER'
+  const contactWord = focus === 'customer' ? 'pelanggan' : focus === 'vendor' ? 'pemasok' : 'kontak'
+  const canSettle = useCanWrite()
   const [banks, setBanks] = useState<BankAccount[]>([])
   const [paymentMethod, setPaymentMethod] = useState('CASH')
   const [paymentRequestId, setPaymentRequestId] = useState('')
@@ -25,11 +46,12 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
   const [aging, setAging] = useState<AgingReport | null>(null)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
-  const [openItemFilter, setOpenItemFilter] = useState<'all' | 'receivables' | 'payables' | 'open'>('open')
+  const [openItemFilter, setOpenItemFilter] = useState<'open' | 'paid' | 'all'>('open')
 
   const [contactEditor, setContactEditor] = useState<{ contact: Contact | null } | null>(null)
   const [expenseOpen, setExpenseOpen] = useState(false)
   const [openItemOpen, setOpenItemOpen] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [settling, setSettling] = useState<OpenItemRow | null>(null)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -38,11 +60,17 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
   const contactRemoval = useConfirm<Contact>()
 
   async function refresh() {
-    const [contactRows, receivableRows, payableRows, agingReport, bankRows] = await Promise.all([
+    // Peran yang tidak boleh melihat satu bagian tetap mendapat bagian lainnya.
+    const [contactRows, receivableRows, payableRows, agingReport, bankRows] = await Promise.allSettled([
       listContacts(), listReceivables(), listPayables(), getAging(today()), listBankAccounts(),
     ])
-    setBanks(bankRows.filter((bank) => bank.is_active));
-    setContacts(contactRows); setReceivables(receivableRows); setPayables(payableRows); setAging(agingReport)
+    if (contactRows.status === 'fulfilled') setContacts(contactRows.value ?? [])
+    if (receivableRows.status === 'fulfilled') setReceivables(receivableRows.value ?? [])
+    if (payableRows.status === 'fulfilled') setPayables(payableRows.value ?? [])
+    if (agingReport.status === 'fulfilled') setAging(agingReport.value)
+    if (bankRows.status === 'fulfilled') setBanks((bankRows.value ?? []).filter((bank) => bank.is_active))
+    const main = contactsPage ? contactRows : focus === 'payment' ? payableRows : receivableRows
+    setLoadError(main.status === 'rejected' ? messageOf(main.reason, 'Data gagal dimuat.') : null)
     setLoading(false)
   }
   useEffect(() => { void refresh() }, [])
@@ -77,85 +105,80 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
 
   const openItems = useMemo<OpenItemRow[]>(() => {
     const rows: OpenItemRow[] = [
-      ...receivables.map((item) => ({ ...item, kind: 'receivables' as const })),
-      ...payables.map((item) => ({ ...item, kind: 'payables' as const })),
+      ...(focus === 'payment' ? [] : receivables.map((item) => ({ ...item, kind: 'receivables' as const }))),
+      ...(focus === 'receipt' ? [] : payables.map((item) => ({ ...item, kind: 'payables' as const }))),
     ]
-    const filtered = openItemFilter === 'all' ? rows
-      : openItemFilter === 'open' ? rows.filter((row) => row.status !== 'PAID')
-      : rows.filter((row) => row.kind === openItemFilter)
+    const filtered = openItemFilter === 'all' ? rows : rows.filter((row) => (row.status === 'PAID') === (openItemFilter === 'paid'))
     return filtered.sort((left, right) => right.issue_date.localeCompare(left.issue_date))
-  }, [receivables, payables, openItemFilter])
+  }, [receivables, payables, openItemFilter, focus])
 
+  const pageContacts = contacts.filter((contact) => contact.type === contactKind || contact.type === 'BOTH')
   const visibleContacts = useMemo(() => {
     const needle = search.trim().toLowerCase()
-    if (!needle) return contacts
-    return contacts.filter((contact) => `${contact.name} ${contact.type} ${contact.email ?? ''} ${contact.phone ?? ''}`.toLowerCase().includes(needle))
-  }, [contacts, search])
+    const own = contacts.filter((contact) => contact.type === contactKind || contact.type === 'BOTH')
+    if (!needle) return own
+    return own.filter((contact) => `${contact.name} ${contact.email ?? ''} ${contact.phone ?? ''}`.toLowerCase().includes(needle))
+  }, [contacts, search, contactKind])
 
   const contactColumns: Array<Column<Contact>> = [
-    { header: 'Nama', cell: (contact) => <><strong>{contact.name}</strong>{contact.tax_identifier && <small className="block mono">{contact.tax_id_type} {contact.tax_identifier}</small>}</> },
-    { header: 'Tipe', cell: (contact) => <span className="type-tag">{contact.type}</span> },
+    { header: 'Nama', cell: (contact) => <><strong>{contact.name}</strong>{contact.type === 'BOTH' && <small className="block">{contactTypeLabel(contact.type)}</small>}{contact.tax_identifier && <small className="block mono">{contact.tax_id_type} {contact.tax_identifier}</small>}</> },
     { header: 'Kontak', cell: (contact) => <>{contact.email ?? '—'}<small className="block">{contact.phone ?? 'Telepon belum diisi'}</small></> },
     { header: 'Status', cell: (contact) => <StatusPill active={contact.is_active} /> },
   ]
 
+  const settleLabel = focus === 'receipt' ? 'Terima' : 'Bayar'
+  function openSettlement(row: OpenItemRow) { setSettling(row); setPaymentMethod('CASH'); setPaymentRequestId(crypto.randomUUID()); setFormError(null) }
+
   const openItemColumns: Array<Column<OpenItemRow>> = [
-    { header: 'Nomor', className: 'mono', cell: (row) => <>{row.number}{row.currency_code && <small className="block">{row.currency_code} {rupiah(row.foreign_outstanding_minor ?? 0)}</small>}</> },
-    { header: 'Jenis', cell: (row) => <Badge tone={row.kind === 'receivables' ? 'info' : 'warning'}>{row.original_minor < 0 ? 'Kredit retur' : row.kind === 'receivables' ? 'Piutang' : 'Utang'}</Badge> },
-    { header: 'Kontak', cell: (row) => contactName(row.contact_id) },
-    { header: 'Deskripsi', cell: (row) => <>{row.description}<small className="block">Terbit {row.issue_date.slice(0, 10)}{row.due_date && ` · jatuh tempo ${row.due_date.slice(0, 10)}`}</small></> },
-    { header: 'Nilai', align: 'right', className: 'mono', cell: (row) => rupiah(row.original_minor) },
-    { header: 'Sisa', align: 'right', className: 'mono', cell: (row) => rupiah(row.outstanding_minor) },
-    { header: 'Status', cell: (row) => <Badge tone={row.status === 'PAID' ? 'success' : row.status === 'PARTIALLY_PAID' ? 'warning' : 'neutral'}>{row.status}</Badge> },
+    { header: 'Nomor', className: 'mono', cell: (row) => <>{row.number}{row.currency_code && <small className="block">{row.currency_code} {money(row.foreign_outstanding_minor ?? 0)}</small>}</> },
+    ...(focus === 'aging' ? [{ header: 'Jenis', cell: (row: OpenItemRow) => <Badge tone={row.kind === 'receivables' ? 'info' : 'warning'}>{row.original_minor < 0 ? 'Kredit retur' : row.kind === 'receivables' ? 'Piutang' : 'Utang'}</Badge> }] : []),
+    { header: focus === 'receipt' ? 'Pelanggan' : focus === 'payment' ? 'Pemasok' : 'Kontak', cell: (row) => contactName(row.contact_id) },
+    { header: 'Keterangan', cell: (row) => <>{row.description}<small className="block">Terbit {formatDate(row.issue_date)}</small></> },
+    { header: 'Jatuh tempo', width: '120px', cell: (row) => row.due_date ? <span className={row.status !== 'PAID' && row.due_date.slice(0, 10) < today() ? 'font-semibold text-red-700' : undefined}>{formatDate(row.due_date)}</span> : '—' },
+    { header: 'Nilai', align: 'right', className: 'mono', cell: (row) => money(row.original_minor) },
+    { header: 'Sisa', align: 'right', className: 'mono', cell: (row) => money(row.outstanding_minor) },
+    { header: 'Status', cell: (row) => <Badge tone={row.status === 'PAID' ? 'success' : row.status === 'PARTIALLY_PAID' ? 'warning' : 'neutral'}>{paymentStatusLabel(row.status)}</Badge> },
+    ...(canSettle && focus !== 'aging' ? [{ header: '', sortable: false, width: '96px', align: 'right' as const, cell: (row: OpenItemRow) => row.outstanding_minor > 0 && <Button variant="secondary" onClick={() => openSettlement(row)} aria-label={`${settleLabel} pembayaran ${row.number}`}>{settleLabel}</Button> }] : []),
   ]
+
+  // Retur menghasilkan tagihan bernilai minus yang mengurangi sisa tagihan.
+  const outstanding = openItems.reduce((sum, row) => sum + row.outstanding_minor, 0)
+  const outstandingNote = focus === 'aging' || openItemFilter === 'paid' ? undefined
+    : `Sisa ${money(outstanding)} setelah dikurangi retur.`
 
   return (
     <section>
       <PageHeader
-        eyebrow="OPERATIONAL ACCOUNTING"
-        title="Piutang, utang, dan beban"
-        description="Workflow bisnis membentuk jurnal double-entry dalam satu transaksi database."
-        action={<div className="page-actions">
-          <Button variant="secondary" icon="plus" onClick={() => { setContactEditor({ contact: null }); setFormError(null) }}>Kontak</Button>
-          <Button variant="secondary" icon="plus" onClick={() => { setExpenseOpen(true); setFormError(null) }} disabled={expenseAccounts.length === 0}>Beban tunai</Button>
-          <AddButton onClick={() => { setOpenItemOpen(true); setFormError(null) }} disabled={activeContacts.length === 0 || counterAccounts.length === 0} title={activeContacts.length === 0 ? 'Buat kontak lebih dulu' : undefined}>Piutang / utang</AddButton>
-        </div>}
+        title={pageCopy[focus].title}
+        description={pageCopy[focus].description}
+        action={contactsPage
+          ? <AddButton onClick={() => { setContactEditor({ contact: null }); setFormError(null) }}>Tambah {contactWord}</AddButton>
+          : <div className="page-actions">
+              {focus === 'payment' && <Button variant="secondary" icon="cashOut" onClick={() => { setExpenseOpen(true); setFormError(null) }} disabled={expenseAccounts.length === 0}>Catat beban tunai</Button>}
+              <Button variant="secondary" icon="plus" onClick={() => { setOpenItemOpen(true); setFormError(null) }} disabled={activeContacts.length === 0 || counterAccounts.length === 0} title={activeContacts.length === 0 ? 'Buat pelanggan atau pemasok lebih dulu' : 'Untuk tagihan yang tidak lewat faktur'}>{focus === 'receipt' ? 'Tambah piutang' : focus === 'payment' ? 'Tambah utang' : 'Tambah piutang atau utang'}</Button>
+            </div>}
       />
 
-      <div className="summary-grid">
-        <article className="panel summary-card"><span>Kontak aktif</span><strong>{activeContacts.length}</strong></article>
-        <article className="panel summary-card"><span>Piutang terbuka</span><strong>{receivables.filter((item) => item.status !== 'PAID').length}</strong></article>
-        <article className="panel summary-card"><span>Utang terbuka</span><strong>{payables.filter((item) => item.status !== 'PAID').length}</strong></article>
-      </div>
-
-      {aging && (
-        <div className="panel aging-grid">
-          <div><span>Belum jatuh tempo</span><strong>{rupiah(aging.receivables.current_minor + aging.payables.current_minor)}</strong></div>
-          <div><span>1–30 hari</span><strong>{rupiah(aging.receivables.days_1_30_minor + aging.payables.days_1_30_minor)}</strong></div>
-          <div><span>31–60 hari</span><strong>{rupiah(aging.receivables.days_31_60_minor + aging.payables.days_31_60_minor)}</strong></div>
-          <div><span>61–90 hari</span><strong>{rupiah(aging.receivables.days_61_90_minor + aging.payables.days_61_90_minor)}</strong></div>
-          <div><span>&gt; 90 hari</span><strong>{rupiah(aging.receivables.over_90_minor + aging.payables.over_90_minor)}</strong></div>
-        </div>
+      {focus === 'aging' && aging && (
+        <div className="panel mb-4.5 overflow-hidden"><div className="table-wrap"><table>
+          <thead><tr><th>Umur</th>{agingBuckets.map(([key, label]) => <th key={key} className="number">{label}</th>)}<th className="number">Total</th></tr></thead>
+          <tbody>{([['Piutang', aging.receivables], ['Utang', aging.payables]] as const).map(([label, bucket]) => <tr key={label}>
+            <td><strong>{label}</strong></td>
+            {agingBuckets.map(([key]) => <td key={key} className="number mono">{money(bucket[key])}</td>)}
+            <td className="number mono"><strong>{money(agingBuckets.reduce((sum, [key]) => sum + bucket[key], 0))}</strong></td>
+          </tr>)}</tbody>
+        </table></div></div>
       )}
 
-      <div className="aging-grid">
-        {([['Piutang', receivables], ['Utang', payables]] as const).map(([label, records]) => {
-          const gross = records.reduce((sum, row) => sum + Math.max(0, row.outstanding_minor), 0)
-          const credit = records.reduce((sum, row) => sum + Math.min(0, row.outstanding_minor), 0)
-          return <div key={label}><span>{label} · bruto {rupiah(gross)} · kredit {rupiah(-credit)}</span><strong>Neto {rupiah(gross + credit)}</strong></div>
-        })}
-      </div>
-      <TablePanel
-        title="Piutang dan utang"
-        description="Tagihan bruto dan kredit retur ditampilkan terpisah. Kredit mengurangi saldo neto, tanpa membuat jurnal kedua."
-        badge={`${openItems.length} item`}
-        badgeTone="info"
+      {!contactsPage && <TablePanel
+        title={focus === 'receipt' ? 'Tagihan ke pelanggan' : focus === 'payment' ? 'Tagihan dari pemasok' : 'Daftar tagihan'}
+        description={outstandingNote}
+        badge={`${openItems.length} tagihan`}
         className="!mt-0"
-        action={<AddButton onClick={() => { setOpenItemOpen(true); setFormError(null) }} disabled={activeContacts.length === 0 || counterAccounts.length === 0}>Open item baru</AddButton>}
         toolbar={
-          <div className="tabs !mb-0">
-            {([['open', 'Belum lunas'], ['receivables', 'Piutang'], ['payables', 'Utang'], ['all', 'Semua']] as const).map(([value, label]) => (
-              <button key={value} type="button" className={openItemFilter === value ? 'active' : undefined} onClick={() => setOpenItemFilter(value)}>{label}</button>
+          <div className="tabs !mb-0" role="group" aria-label="Saring status">
+            {([['open', 'Belum lunas'], ['paid', 'Lunas'], ['all', 'Semua']] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={openItemFilter === value} className={openItemFilter === value ? 'active' : undefined} onClick={() => setOpenItemFilter(value)}>{label}</button>
             ))}
           </div>
         }
@@ -165,24 +188,23 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
           rows={openItems}
           keyOf={(row) => `${row.kind}-${row.id}`}
           loading={loading}
-          empty="Belum ada piutang atau utang pada filter ini."
+          empty={loadError ?? (openItemFilter === 'open' ? 'Tidak ada tagihan yang belum lunas.' : 'Belum ada tagihan.')}
           rowActions={[
             {
-              label: 'Catat pembayaran',
+              label: focus === 'receipt' ? 'Catat penerimaan' : 'Catat pembayaran',
               icon: 'check',
-              onSelect: (row) => { setSettling(row); setPaymentMethod('CASH'); setPaymentRequestId(crypto.randomUUID()); setFormError(null) },
-              disabled: (row) => row.outstanding_minor <= 0 && 'Tidak ada saldo tagihan yang dapat dibayar',
+              onSelect: openSettlement,
+              disabled: (row) => row.outstanding_minor <= 0 && 'Tidak ada sisa tagihan',
             },
           ]}
         />
-      </TablePanel>
+      </TablePanel>}
 
-      <TablePanel
-        title="Kontak"
-        description="Pelanggan dan supplier dalam satu master data."
-        badge={`${visibleContacts.length} dari ${contacts.length}`}
-        action={<Button variant="secondary" icon="plus" onClick={() => { setContactEditor({ contact: null }); setFormError(null) }}>Kontak baru</Button>}
-        toolbar={<SearchInput value={search} onChange={setSearch} placeholder="Cari nama, email, atau telepon kontak…" />}
+      {contactsPage && <TablePanel
+        title={`Daftar ${contactWord}`}
+        badge={`${visibleContacts.length} ${contactWord}`}
+        className="!mt-0"
+        toolbar={<SearchInput value={search} onChange={setSearch} placeholder={`Cari nama, email, atau telepon ${contactWord}`} />}
       >
         <DataTable
           search={false}
@@ -190,23 +212,21 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
           rows={visibleContacts}
           keyOf={(contact) => contact.id}
           loading={loading}
-          empty={contacts.length === 0 ? 'Belum ada kontak.' : 'Tidak ada kontak yang cocok dengan pencarian.'}
+          empty={loadError ?? (pageContacts.length === 0 ? `Belum ada ${contactWord}.` : `Tidak ada ${contactWord} yang cocok dengan pencarian.`)}
           rowActions={[
             { label: 'Ubah', icon: 'edit', onSelect: (contact) => { setContactEditor({ contact }); setFormError(null) } },
             { label: (contact) => contact.is_active ? 'Nonaktifkan' : 'Aktifkan', icon: 'power', onSelect: contactStatus.open },
-            { label: 'Hapus permanen', icon: 'trash', danger: true, onSelect: contactRemoval.open, disabled: (contact) => contact.is_active && 'Nonaktifkan kontak lebih dulu' },
+            { label: 'Hapus permanen', icon: 'trash', danger: true, onSelect: contactRemoval.open, disabled: (contact) => contact.is_active && 'Nonaktifkan lebih dulu' },
           ]}
         />
-      </TablePanel>
+      </TablePanel>}
 
       {/* ---- Contact modal ---- */}
       <FormModal
         open={contactEditor !== null}
         formKey={editingContact?.id ?? 'new-contact'}
-        eyebrow="KONTAK"
-        title={editingContact ? `Ubah kontak ${editingContact.name}` : 'Kontak baru'}
-        description="Kontak dipakai pada piutang, utang, serta dokumen penjualan dan pembelian."
-        submitLabel={editingContact ? 'Simpan perubahan' : 'Simpan kontak'}
+        title={editingContact ? `Ubah ${editingContact.name}` : `Tambah ${contactWord}`}
+        submitLabel={editingContact ? 'Simpan perubahan' : `Simpan ${contactWord}`}
         busy={saving}
         error={formError}
         onClose={() => setContactEditor(null)}
@@ -224,15 +244,15 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
             }
             return editingContact ? updateContact(editingContact.id, input) : createContact(input)
           },
-          editingContact ? 'Kontak berhasil diperbarui.' : 'Kontak berhasil dibuat.',
+          editingContact ? 'Data berhasil diperbarui.' : 'Data berhasil ditambahkan.',
           () => setContactEditor(null),
         )}
       >
         <div className="form-row">
           <label>Nama<input name="name" defaultValue={editingContact?.name} required /></label>
           <label>Tipe
-            <select name="type" defaultValue={editingContact?.type ?? 'CUSTOMER'}>
-              <option value="CUSTOMER">Pelanggan</option><option value="SUPPLIER">Supplier</option><option value="BOTH">Keduanya</option>
+            <select name="type" defaultValue={editingContact?.type ?? contactKind}>
+              <option value="CUSTOMER">Pelanggan</option><option value="SUPPLIER">Pemasok</option><option value="BOTH">Pelanggan dan pemasok</option>
             </select>
           </label>
         </div>
@@ -255,10 +275,9 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
         open={expenseOpen}
         formKey="expense"
         size="sm"
-        eyebrow="BEBAN TUNAI"
         title="Catat beban tunai"
-        description="Beban langsung diposting sebagai jurnal kas keluar."
-        submitLabel="Posting beban"
+        description="Untuk pengeluaran kecil yang dibayar tunai. Jurnalnya langsung dibuat."
+        submitLabel="Simpan beban"
         busy={saving}
         error={formError}
         onClose={() => setExpenseOpen(false)}
@@ -270,7 +289,7 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
             payment_method: 'CASH',
             expense_account_id: String(values.get('account')),
           }),
-          'Beban dan jurnal berhasil diposting.',
+          'Beban tercatat dan jurnalnya sudah dibuat.',
           () => setExpenseOpen(false),
         )}
       >
@@ -278,7 +297,7 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
           <label>Tanggal<input name="date" type="date" defaultValue={today()} required /></label>
           <label>Nominal<MoneyInput name="amount" required /></label>
         </div>
-        <label>Deskripsi<input name="description" required /></label>
+        <label>Keterangan<input name="description" required /></label>
         <label>Akun beban
           <select name="account" required>{expenseAccounts.map((account) => <option value={account.id} key={account.id}>{account.code} · {account.name}</option>)}</select>
         </label>
@@ -288,10 +307,9 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
       <FormModal
         open={openItemOpen}
         formKey="open-item"
-        eyebrow="OPEN ITEM"
-        title="Piutang atau utang baru"
-        description="Jurnal terbentuk otomatis dari akun lawan yang dipilih."
-        submitLabel="Buat open item"
+        title={focus === 'receipt' ? 'Tambah piutang' : focus === 'payment' ? 'Tambah utang' : 'Tambah piutang atau utang'}
+        description="Untuk tagihan yang tidak lewat faktur. Jurnalnya langsung dibuat ke akun lawan yang dipilih."
+        submitLabel="Simpan tagihan"
         busy={saving}
         error={formError}
         onClose={() => setOpenItemOpen(false)}
@@ -306,17 +324,17 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
               amount: String(values.get('amount')),
               counter_account_id: String(values.get('counter_account_id')),
             }),
-            `${kind === 'receivables' ? 'Piutang' : 'Utang'} dan jurnal berhasil dibuat.`,
+            `${kind === 'receivables' ? 'Piutang' : 'Utang'} tercatat dan jurnalnya sudah dibuat.`,
             () => setOpenItemOpen(false),
           )
         }}
       >
         <div className="form-row">
-          <label>Jenis<select name="kind"><option value="receivables">Piutang pelanggan</option><option value="payables">Utang supplier</option></select></label>
+          <label>Jenis<select name="kind" defaultValue={focus === 'payment' ? 'payables' : 'receivables'}><option value="receivables">Piutang pelanggan</option><option value="payables">Utang ke pemasok</option></select></label>
           <label>Kontak
             <select name="contact_id" required>
               <option value="">Pilih kontak</option>
-              {activeContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name} · {contact.type}</option>)}
+              {activeContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name} · {contactTypeLabel(contact.type)}</option>)}
             </select>
           </label>
         </div>
@@ -325,7 +343,7 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
           <label>Jatuh tempo<input type="date" name="due_date" defaultValue={today()} required /></label>
           <label>Nominal<MoneyInput name="amount" required /></label>
         </div>
-        <label>Deskripsi<input name="description" required /></label>
+        <label>Keterangan<input name="description" required /></label>
         <label>Akun lawan
           <select name="counter_account_id" required>
             <option value="">Pilih akun</option>
@@ -338,16 +356,19 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
       <FormModal
         open={settling !== null}
         formKey={settling?.id ?? 'settle'}
-        eyebrow={settling?.kind === 'payables' ? 'PEMBAYARAN UTANG' : 'PENERIMAAN PIUTANG'}
-        title={`Pembayaran ${settling?.number ?? ''}`}
-        description={settling ? `Sisa tagihan ${rupiah(settling.outstanding_minor)}${settling.currency_code ? ` · ${settling.currency_code} ${rupiah(settling.foreign_outstanding_minor ?? 0)}` : ''}` : undefined}
-        submitLabel="Posting pembayaran"
+        title={`${settling?.kind === 'receivables' ? 'Penerimaan' : 'Pembayaran'} ${settling?.number ?? ''}`}
+        description={settling ? `Sisa tagihan ${money(settling.outstanding_minor)}${settling.currency_code ? `, atau ${settling.currency_code} ${money(settling.foreign_outstanding_minor ?? 0)}` : ''}.` : undefined}
+        submitLabel={settling?.kind === 'receivables' ? 'Simpan penerimaan' : 'Simpan pembayaran'}
         busy={saving}
         error={formError}
         onClose={() => setSettling(null)}
         onSubmit={(values) => {
           if (!settling) return
           const foreign = Boolean(settling.currency_code)
+          // Kurs yang tidak diubah dikirim persis seperti di faktur, tanpa pembulatan.
+          const typed = String(values.get('exchange_rate') || '')
+          const original = { numerator: settling.exchange_rate_numerator ?? 1, denominator: settling.exchange_rate_denominator ?? 1 }
+          const rate = typed === String(original.numerator / original.denominator) ? original : rateToFraction(typed)
           return save(
             () => allocateOpenItem(settling.kind, settling.id, {
               transaction_date: String(values.get('transaction_date')),
@@ -357,12 +378,12 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
               bank_account_id: paymentMethod === 'BANK' ? String(values.get('bank_account_id') || '') || undefined : undefined,
               description: String(values.get('description') || `Pembayaran ${settling.number}`),
               ...(foreign ? {
-                exchange_rate_numerator: Number(values.get('exchange_rate_numerator')),
-                exchange_rate_denominator: Number(values.get('exchange_rate_denominator')),
+                exchange_rate_numerator: rate.numerator,
+                exchange_rate_denominator: rate.denominator,
                 fx_gain_loss_account_id: String(values.get('fx_gain_loss_account_id')),
               } : {}),
             }),
-            'Pembayaran berhasil dialokasikan dan diposting.',
+            'Pembayaran tercatat dan sisa tagihannya sudah berkurang.',
             () => setSettling(null),
           )
         }}
@@ -371,22 +392,21 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
           <label>Tanggal<input type="date" name="transaction_date" defaultValue={today()} required /></label>
           <label>Nominal{settling?.currency_code ? ` (${settling.currency_code})` : ''}
             <MoneyInput name="amount" required
-              defaultValue={settling?.currency_code ? String(settling.foreign_outstanding_minor ?? '') : String(settling?.outstanding_minor ?? '')} />
+              defaultValue={settling ? String(fromMinor(settling.currency_code ? settling.foreign_outstanding_minor ?? 0 : settling.outstanding_minor, scale)) : ''} />
           </label>
           <label>{settling?.kind === 'payables' ? 'Dibayar dari' : 'Diterima di'}
             <select name="payment_method" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}><option value="CASH">Kas</option><option value="BANK">Bank</option><option value="QRIS">QRIS</option></select>
           </label>
         </div>
-        {paymentMethod === 'BANK' && <label>Rekening bank<select name="bank_account_id" required defaultValue=""><option value="">Pilih rekening bank aktif</option>{banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {bank.account_number ?? 'tanpa nomor'}</option>)}</select>{banks.length === 0 && <small>Tambahkan rekening dan akun COA pada Bank register.</small>}</label>}
+        {paymentMethod === 'BANK' && <label>Rekening bank<select name="bank_account_id" required defaultValue=""><option value="">Pilih rekening bank aktif</option>{banks.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {bank.account_number ?? 'tanpa nomor'}</option>)}</select>{banks.length === 0 && <small>Belum ada rekening aktif. Tambahkan di Kas & Bank → Akun Kas & Bank.</small>}</label>}
         {settling?.currency_code && (
           <>
             <div className="callout">
               <strong>Kurs faktur</strong>
-              <span>{settling.exchange_rate_numerator} / {settling.exchange_rate_denominator}. Selisih terhadap kurs pembayaran diakui sebagai laba atau rugi selisih kurs.</span>
+              <span>1 {settling.currency_code} = Rp{formatRate(settling.exchange_rate_numerator ?? 1, settling.exchange_rate_denominator ?? 1)}. Bedanya dengan kurs pembayaran dicatat sebagai laba atau rugi selisih kurs.</span>
             </div>
             <div className="form-row">
-              <label>Kurs pembayaran<input name="exchange_rate_numerator" type="number" min={1} defaultValue={settling.exchange_rate_numerator ?? 1} required /></label>
-              <label>Per<input name="exchange_rate_denominator" type="number" min={1} defaultValue={settling.exchange_rate_denominator ?? 1} required /></label>
+              <label>Kurs pembayaran (Rp per 1 {settling.currency_code})<MoneyInput name="exchange_rate" required defaultValue={String((settling.exchange_rate_numerator ?? 1) / (settling.exchange_rate_denominator ?? 1))} /></label>
               <label>Akun selisih kurs
                 <select name="fx_gain_loss_account_id" required>{fxAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}</select>
               </label>
@@ -399,7 +419,7 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
       {/* ---- Confirm dialogs ---- */}
       <ConfirmDialog
         open={contactStatus.target !== null}
-        title={contactStatus.target?.is_active ? 'Nonaktifkan kontak?' : 'Aktifkan kontak?'}
+        title={contactStatus.target?.is_active ? 'Nonaktifkan kontak ini?' : 'Aktifkan kontak ini?'}
         confirmLabel={contactStatus.target?.is_active ? 'Nonaktifkan' : 'Aktifkan'}
         busy={contactStatus.busy}
         error={contactStatus.error}

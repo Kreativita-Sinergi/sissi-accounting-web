@@ -29,7 +29,7 @@ export function JournalPeek({ open, documentId, number, scale, onClose }: { open
   const credit = rows.reduce((total, row) => total + row.credit_minor, 0)
 
   return (
-    <Modal open={open} size="lg" eyebrow="JURNAL DOKUMEN" title={`Jurnal ${number}`} description="Jurnal yang dihasilkan dokumen ini, langsung dari buku besar." onClose={onClose}>
+    <Modal open={open} size="lg" title={`Jurnal ${number}`} description="Jurnal yang dihasilkan dokumen ini, langsung dari buku besar." onClose={onClose}>
       {error && <p className="modal-error">{error}</p>}
       {loading ? <div className="loading" role="status">Memuat jurnal…</div> : rows.length === 0 ? (
         <p className="modal-note">

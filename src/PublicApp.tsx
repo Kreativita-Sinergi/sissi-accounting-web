@@ -24,6 +24,12 @@ export default function PublicApp() {
   function completeAuthentication() {
     setAuthenticated(true)
     window.history.replaceState({}, '', '/app')
+    setPath('/app')
+  }
+
+  // Tautan reset dibuka lebih dulu, juga di peramban yang masih masuk.
+  if (path === '/reset') {
+    return <AuthPage initialMode="reset" onAuthenticated={completeAuthentication} onBack={() => navigate('/')} />
   }
 
   if (authenticated) {
@@ -39,5 +45,5 @@ export default function PublicApp() {
 }
 
 function AppLoading() {
-  return <main className="app-loading" role="status"><img src="/brand/sissi-mark.svg" alt="" /><span>Menyiapkan workspace…</span></main>
+  return <main className="app-loading" role="status"><img src="/brand/sissi-mark.svg" alt="" /><span>Menyiapkan pembukuan…</span></main>
 }

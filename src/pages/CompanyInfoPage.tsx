@@ -3,7 +3,7 @@ import { getLocalization, saveLocalization } from '../api/accounting'
 import type { IdentityProfile } from '../api/auth'
 import { downloadAllData } from '../api/imports'
 import { getCompanyProfile, saveCompanyProfile } from '../api/operations'
-import { Badge, Button, PageHeader } from '../components/ui'
+import { Button, PageHeader } from '../components/ui'
 import { messageOf } from '../components/Modal'
 import type { LocalizationProfile } from '../types/accounting'
 import type { OrganizationProfile } from '../types/operations'
@@ -82,12 +82,12 @@ export function CompanyInfoPage({ profile, onNotice }: { profile: IdentityProfil
 
   return (
     <section>
-      <PageHeader eyebrow="PROFIL PT" title="Informasi perusahaan" description="Identitas legal, kontak, alamat, dan status pajak yang tampil pada dashboard pemilik." action={<Badge tone={company ? 'success' : 'warning'}>{company ? 'Data tersambung' : 'Memuat data'}</Badge>} />
+      <PageHeader title="Informasi perusahaan" description="Nama, alamat, kontak, dan status pajak perusahaan." />
       {loading && <div className="loading" role="status">Memuat informasi perusahaan…</div>}
       {!loading && company && (
         <form className="company-profile-form" onSubmit={(event) => void submit(event)}>
           <div className="panel company-form-section">
-            <header><p className="eyebrow">IDENTITAS PERUSAHAAN</p><h2>Nama dan bidang usaha</h2><span>Dipakai pada dashboard, laporan, dan dokumen resmi.</span></header>
+            <header><h2>Nama dan bidang usaha</h2><span>Muncul di laporan dan dokumen yang dicetak.</span></header>
             <div className="form-row">
               <label>Nama perusahaan<input name="name" defaultValue={company.name} required /></label>
               <label>Nama legal PT<input name="legal_name" defaultValue={company.legal_name ?? localization.legal_name} placeholder="PT Contoh Indonesia" required /></label>
@@ -100,7 +100,7 @@ export function CompanyInfoPage({ profile, onNotice }: { profile: IdentityProfil
           </div>
 
           <div className="panel company-form-section">
-            <header><p className="eyebrow">LEGAL & PAJAK</p><h2>Identitas perpajakan</h2><span>Status ini membantu kesiapan pelaporan pajak perusahaan.</span></header>
+            <header><h2>Identitas perpajakan</h2><span>Status ini membantu kesiapan pelaporan pajak perusahaan.</span></header>
             <div className="form-row">
               <label>NPWP perusahaan<input name="tax_identifier" defaultValue={localization.tax_identifier ?? ''} /></label>
               <label>Nomor pengukuhan PKP<input name="vat_registration_number" defaultValue={localization.vat_registration_number ?? ''} /></label>
@@ -109,7 +109,7 @@ export function CompanyInfoPage({ profile, onNotice }: { profile: IdentityProfil
           </div>
 
           <div className="panel company-form-section">
-            <header><p className="eyebrow">KONTAK & DOMISILI</p><h2>Informasi kantor</h2><span>Kontak utama dan alamat domisili perusahaan.</span></header>
+            <header><h2>Informasi kantor</h2><span>Kontak utama dan alamat domisili perusahaan.</span></header>
             <div className="form-row"><label>Email perusahaan<input type="email" name="email" defaultValue={company.email ?? ''} /></label><label>Nomor telepon<input name="phone" defaultValue={company.phone ?? ''} /></label></div>
             <label>Alamat kantor<textarea name="address_line" defaultValue={company.address_line ?? ''} rows={3} /></label>
             <div className="form-row"><label>Kota/Kabupaten<input name="city" defaultValue={company.city ?? ''} /></label><label>Provinsi<input name="province" defaultValue={company.province ?? ''} /></label><label>Kode pos<input name="postal_code" defaultValue={company.postal_code ?? ''} /></label></div>

@@ -27,6 +27,8 @@ export type MenuTile = {
   write: string
   /** Bagian pajak yang harus dinyalakan agar ubin tampil di menu. */
   feature?: TaxFeature
+  /** Layarnya belum jadi: tidak ditampilkan di menu, pencarian, dan panduan. */
+  planned?: boolean
 }
 
 /** Tiga bagian pajak yang dinyalakan sendiri-sendiri di Pengaturan Pajak. */
@@ -66,7 +68,6 @@ const tileOverrides: Record<PageKey, Partial<{ view: string; write: string }>> =
   'gl.account': { view: 'accounting.coa.manage', write: 'accounting.coa.manage' },
   'gl.budget': { write: 'accounting.budgets.manage' },
   'gl.period': { write: 'accounting.period.close' },
-  'cash.reconcile': { write: 'accounting.bank.reconcile' },
   'sales.customer': { view: 'accounting.contacts.view', write: 'accounting.contacts.manage' },
   'purchase.vendor': { view: 'accounting.contacts.view', write: 'accounting.contacts.manage' },
   'sales.receipt': { view: 'accounting.receivables.view', write: 'accounting.receivables.manage' },
@@ -80,24 +81,37 @@ const tileOverrides: Record<PageKey, Partial<{ view: string; write: string }>> =
 const tile = (key: string, label: string, icon: IconName, group: TileGroup, hint: string, feature?: TaxFeature): MenuTile =>
   ({ key, label, icon, group, hint, feature, view: 'accounting.reports.view', write: 'accounting.reports.view' })
 
+/**
+ * Halaman yang belum bisa dipakai. Selama kuncinya ada di sini, halaman itu
+ * tidak ditawarkan di mana pun; hapus barisnya begitu layarnya selesai.
+ */
+const planned = new Set<PageKey>([
+  'company.branch', 'company.department', 'gl.recurring', 'gl.budget', 'gl.period',
+  'sales.downpayment', 'sales.price', 'sales.salesperson', 'sales.fulfillment',
+  'purchase.downpayment', 'purchase.payorder', 'purchase.transfer', 'purchase.vendorprice', 'purchase.vendorcategory',
+  'inventory.joborder', 'inventory.material', 'inventory.request', 'inventory.opnameorder', 'inventory.minimumstock',
+  'fa.category', 'fa.fiscal', 'fa.change', 'fa.disposal', 'fa.move', 'fa.bylocation',
+])
+
 export const modules: MenuModule[] = [
   {
     id: 'settings', label: 'Pengaturan', icon: 'settings', tiles: [
-      tile('settings.setup', 'Persiapan Data Perusahaan', 'check', 'setting', 'Panduan penyiapan awal'),
-      tile('settings.preference', 'Preferensi', 'settings', 'setting', 'Fitur, mata uang, dan format'),
-      tile('settings.numbering', 'Penomoran', 'journal', 'setting', 'Template nomor dokumen'),
+      tile('settings.setup', 'Persiapan Awal', 'check', 'setting', 'Panduan menyiapkan pembukuan'),
+      tile('settings.preference', 'Akun Otomatis', 'accounts', 'setting', 'Akun yang dipakai saat transaksi dijurnal otomatis'),
+      tile('settings.numbering', 'Penomoran', 'numbering', 'setting', 'Format nomor dokumen'),
       tile('settings.import', 'Impor Data', 'sheet', 'setting', 'Impor data awal dari Excel'),
-      tile('settings.user', 'Pengguna', 'accounts', 'master', 'Pengguna dan undangan'),
-      tile('settings.role', 'Peran & Hak Akses', 'compliance', 'setting', 'Wewenang per peran'),
-      tile('settings.access', 'Akses CRUD', 'compliance', 'setting', 'Atur izin per akun dan peran'),
-      tile('settings.activity', 'Log Aktivitas', 'ledger', 'report', 'Riwayat perubahan data'),
+      tile('settings.user', 'Pengguna', 'people', 'master', 'Anggota tim, undangan, dan keamanan masuk'),
+      tile('settings.role', 'Peran & Persetujuan', 'compliance', 'setting', 'Peran, aturan persetujuan, dan antreannya'),
+      tile('settings.access', 'Hak Akses', 'key', 'setting', 'Izin tambah, ubah, dan hapus per peran atau akun'),
+      tile('settings.integration', 'Integrasi', 'operations', 'setting', 'Kunci API dan webhook'),
+      tile('settings.activity', 'Log Aktivitas', 'clock', 'report', 'Riwayat perubahan data'),
     ],
   },
   {
     id: 'company', label: 'Perusahaan', icon: 'building', tiles: [
       tile('company.info', 'Info Perusahaan', 'building', 'master', 'Identitas dan alamat'),
       tile('company.branch', 'Cabang', 'building', 'master', 'Daftar cabang'),
-      tile('company.department', 'Departemen', 'accounts', 'master', 'Departemen biaya'),
+      tile('company.department', 'Departemen', 'layers', 'master', 'Departemen dan penanda laporan lain'),
       tile('company.project', 'Proyek', 'project', 'master', 'Proyek dan pekerjaan'),
       tile('company.currency', 'Mata Uang', 'currency', 'setting', 'Kurs dan valuta asing'),
       tile('company.dashboard', 'Dashboard', 'home', 'report', 'Ringkasan perusahaan'),
@@ -105,9 +119,9 @@ export const modules: MenuModule[] = [
     ],
   },
   {
-    id: 'general-ledger', label: 'Buku Besar', icon: 'journal', tiles: [
+    id: 'general-ledger', label: 'Buku Besar', icon: 'ledger', tiles: [
       tile('gl.journal', 'Jurnal Umum', 'journal', 'transaction', 'Input jurnal manual'),
-      tile('gl.account', 'Akun Perkiraan', 'accounts', 'master', 'Chart of accounts'),
+      tile('gl.account', 'Daftar Akun', 'accounts', 'master', 'Daftar akun dan saldonya'),
       tile('gl.recurring', 'Jurnal Berulang', 'refresh', 'transaction', 'Template jurnal otomatis'),
       tile('gl.budget', 'Anggaran', 'reports', 'setting', 'Anggaran per akun'),
       tile('gl.ledger', 'Buku Besar', 'ledger', 'report', 'Mutasi per akun'),
@@ -116,67 +130,67 @@ export const modules: MenuModule[] = [
   },
   {
     id: 'cash-bank', label: 'Kas & Bank', icon: 'bank', tiles: [
-      tile('cash.in', 'Kas Masuk', 'bank', 'transaction', 'Penerimaan kas non-penjualan'),
-      tile('cash.out', 'Kas Keluar', 'bank', 'transaction', 'Pengeluaran kas non-pembelian'),
+      tile('cash.in', 'Kas Masuk', 'cashIn', 'transaction', 'Penerimaan kas non-penjualan'),
+      tile('cash.out', 'Kas Keluar', 'cashOut', 'transaction', 'Pengeluaran kas non-pembelian'),
       tile('cash.transfer', 'Transfer Kas & Bank', 'operations', 'transaction', 'Pindah dana antar rekening'),
-      tile('cash.reconcile', 'Rekonsiliasi Bank', 'check', 'transaction', 'Cocokkan mutasi bank'),
+      tile('cash.reconcile', 'Mutasi Bank', 'bank', 'transaction', 'Impor rekening koran dan cocokkan'),
       tile('cash.account', 'Akun Kas & Bank', 'bankAdd', 'master', 'Rekening perusahaan'),
       tile('cash.history', 'Histori Bank', 'ledger', 'report', 'Mutasi rekening'),
     ],
   },
   {
     id: 'sales', label: 'Penjualan', icon: 'tag', tiles: [
-      tile('sales.quote', 'Penawaran Penjualan', 'receipt', 'transaction', 'Quotation ke pelanggan'),
-      tile('sales.order', 'Pesanan Penjualan', 'receipt', 'transaction', 'Sales order'),
-      tile('sales.delivery', 'Pengiriman Barang', 'operations', 'transaction', 'Surat jalan'),
-      tile('sales.invoice', 'Faktur Penjualan', 'receipt', 'transaction', 'Invoice pelanggan'),
-      tile('sales.return', 'Retur Penjualan', 'refresh', 'transaction', 'Barang kembali dari pelanggan'),
-      tile('sales.receipt', 'Penerimaan Pembayaran', 'bank', 'transaction', 'Pelunasan piutang'),
+      tile('sales.quote', 'Penawaran Penjualan', 'quote', 'transaction', 'Penawaran harga ke pelanggan'),
+      tile('sales.order', 'Pesanan Penjualan', 'journal', 'transaction', 'Pesanan dari pelanggan'),
+      tile('sales.delivery', 'Pengiriman Barang', 'truck', 'transaction', 'Surat jalan'),
+      tile('sales.invoice', 'Faktur Penjualan', 'receipt', 'transaction', 'Tagihan ke pelanggan'),
+      tile('sales.return', 'Retur Penjualan', 'returned', 'transaction', 'Barang kembali dari pelanggan'),
+      tile('sales.receipt', 'Penerimaan Pembayaran', 'cashIn', 'transaction', 'Pelunasan piutang'),
       tile('sales.downpayment', 'Uang Muka Penjualan', 'currency', 'transaction', 'DP pelanggan'),
-      tile('sales.customer', 'Pelanggan', 'accounts', 'master', 'Master pelanggan'),
+      tile('sales.customer', 'Pelanggan', 'user', 'master', 'Daftar pelanggan'),
       tile('sales.price', 'Harga Jual', 'tag', 'setting', 'Daftar harga dan diskon'),
-      tile('sales.salesperson', 'Tenaga Penjual', 'accounts', 'master', 'Sales dan komisi'),
+      tile('sales.salesperson', 'Tenaga Penjual', 'people', 'master', 'Sales dan komisi'),
       tile('sales.fulfillment', 'Pemenuhan Pesanan', 'boxes', 'report', 'Pesanan siap dikirim'),
     ],
   },
   {
     id: 'purchase', label: 'Pembelian', icon: 'cart', tiles: [
-      tile('purchase.requisition', 'Permintaan Pembelian', 'journal', 'transaction', 'Purchase requisition'),
-      tile('purchase.order', 'Pesanan Pembelian', 'cart', 'transaction', 'Purchase order'),
-      tile('purchase.receipt', 'Penerimaan Barang', 'boxes', 'transaction', 'Goods receipt'),
+      tile('purchase.requisition', 'Permintaan Pembelian', 'journal', 'transaction', 'Permintaan barang dari tim'),
+      tile('purchase.order', 'Pesanan Pembelian', 'cart', 'transaction', 'Pesanan ke pemasok'),
+      tile('purchase.receipt', 'Penerimaan Barang', 'truck', 'transaction', 'Barang datang dari pemasok'),
       tile('purchase.invoice', 'Faktur Pembelian', 'receipt', 'transaction', 'Tagihan pemasok'),
-      tile('purchase.payment', 'Pembayaran Pembelian', 'bank', 'transaction', 'Pelunasan utang'),
-      tile('purchase.return', 'Retur Pembelian', 'refresh', 'transaction', 'Barang kembali ke pemasok'),
+      tile('purchase.payment', 'Pembayaran Pembelian', 'cashOut', 'transaction', 'Pelunasan utang'),
+      tile('purchase.return', 'Retur Pembelian', 'returned', 'transaction', 'Barang kembali ke pemasok'),
       tile('purchase.downpayment', 'Uang Muka Pembelian', 'currency', 'transaction', 'DP ke pemasok'),
       tile('purchase.payorder', 'Perintah Pembayaran', 'receipt', 'transaction', 'Instruksi transfer'),
       tile('purchase.transfer', 'Transfer Pemasok', 'bank', 'report', 'Antrean transfer bank'),
-      tile('purchase.vendor', 'Pemasok', 'accounts', 'master', 'Master pemasok'),
+      tile('purchase.vendor', 'Pemasok', 'user', 'master', 'Daftar pemasok'),
       tile('purchase.vendorprice', 'Harga Pemasok', 'tag', 'setting', 'Harga beli per pemasok'),
       tile('purchase.vendorcategory', 'Kategori Pemasok', 'grid', 'setting', 'Pengelompokan pemasok'),
     ],
   },
   {
     id: 'inventory', label: 'Persediaan', icon: 'boxes', tiles: [
-      tile('inventory.item', 'Barang & Jasa', 'boxes', 'master', 'Master barang dan jasa'),
-      tile('inventory.warehouse', 'Gudang', 'building', 'master', 'Lokasi stok'),
-      tile('inventory.unit', 'Satuan Barang', 'grid', 'master', 'Unit of measure'),
+      tile('inventory.item', 'Barang & Jasa', 'boxes', 'master', 'Daftar barang dan jasa'),
+      tile('inventory.warehouse', 'Gudang', 'warehouse', 'master', 'Lokasi stok'),
+      tile('inventory.unit', 'Satuan Barang', 'ruler', 'master', 'Pcs, kg, dus, dan satuan lain'),
       tile('inventory.category', 'Kategori Barang', 'grid', 'master', 'Pengelompokan barang'),
       tile('inventory.brand', 'Merek Barang', 'tag', 'master', 'Merek barang'),
       tile('inventory.request', 'Permintaan Barang', 'journal', 'transaction', 'Permintaan dari gudang'),
-      tile('inventory.transfer', 'Pemindahan Barang', 'operations', 'transaction', 'Transfer antar gudang'),
-      tile('inventory.opening', 'Stok Awal Barang', 'plus', 'transaction', 'Stok yang sudah ada sebelum mulai'),
+      tile('inventory.transfer', 'Pemindahan Barang', 'operations', 'transaction', 'Pindah stok antar gudang'),
+      tile('inventory.opening', 'Stok Awal Barang', 'layers', 'transaction', 'Stok yang sudah ada sebelum mulai'),
       tile('inventory.adjustment', 'Penyesuaian Persediaan', 'edit', 'transaction', 'Koreksi kuantitas dan nilai'),
-      tile('inventory.joborder', 'Pekerjaan Pesanan', 'manufacturing', 'transaction', 'Job order produksi'),
-      tile('inventory.material', 'Penambahan Bahan Baku', 'boxes', 'transaction', 'Ambil bahan untuk produksi'),
-      tile('inventory.rollover', 'Penyelesaian Pesanan', 'check', 'transaction', 'Hasil produksi jadi'),
+      tile('inventory.joborder', 'Pekerjaan Pesanan', 'manufacturing', 'transaction', 'Produksi yang sedang berjalan'),
+      tile('inventory.material', 'Penambahan Bahan Baku', 'layers', 'transaction', 'Ambil bahan untuk produksi'),
+      tile('inventory.rollover', 'Produksi', 'manufacturing', 'transaction', 'Barang jadi dan bahan yang terpakai'),
       tile('inventory.opnameorder', 'Perintah Stok Opname', 'journal', 'transaction', 'SPK penghitungan stok'),
-      tile('inventory.opnameresult', 'Hasil Stok Opname', 'check', 'transaction', 'Hasil hitung fisik'),
-      tile('inventory.stockbywarehouse', 'Barang per Gudang', 'ledger', 'report', 'Saldo stok per gudang'),
+      tile('inventory.opnameresult', 'Stok Opname', 'check', 'transaction', 'Cocokkan stok dengan hitungan fisik'),
+      tile('inventory.stockbywarehouse', 'Barang per Gudang', 'warehouse', 'report', 'Saldo stok per gudang'),
       tile('inventory.minimumstock', 'Barang Stok Minimum', 'warning', 'report', 'Barang di bawah batas minimum'),
     ],
   },
   {
-    id: 'fixed-asset', label: 'Aset Tetap', icon: 'manufacturing', tiles: [
+    id: 'fixed-asset', label: 'Aset Tetap', icon: 'asset', tiles: [
       tile('fa.asset', 'Aset Tetap', 'asset', 'master', 'Daftar aset dan penyusutan'),
       tile('fa.category', 'Kategori Aset', 'grid', 'master', 'Pengelompokan aset'),
       tile('fa.fiscal', 'Kategori Aset Tetap Pajak', 'compliance', 'master', 'Kelompok penyusutan fiskal'),
@@ -187,19 +201,19 @@ export const modules: MenuModule[] = [
     ],
   },
   {
-    id: 'tax', label: 'Pajak', icon: 'receipt', tiles: [
-      tile('tax.indonesia', 'Pengaturan Pajak', 'taxes', 'setting', 'Pilih PPN, PPh Potong/Pungut, dan Rekonsiliasi Fiskal'),
+    id: 'tax', label: 'Pajak', icon: 'taxes', tiles: [
+      tile('tax.indonesia', 'Pengaturan Pajak', 'settings', 'setting', 'Pilih PPN, PPh Potong/Pungut, dan Rekonsiliasi Fiskal'),
       tile('tax.sptppn', 'PPN', 'vat', 'transaction', 'Rekap PPN keluaran dan masukan per masa', 'vat'),
-      tile('tax.withholding', 'PPh Pot/Put', 'withholding', 'transaction', 'Bukti potong PPh 21, 22, 23, 26, 4(2), dan 15', 'withholding'),
+      tile('tax.withholding', 'PPh Potong/Pungut', 'withholding', 'transaction', 'Bukti potong PPh 21, 22, 23, 26, 4(2), dan 15', 'withholding'),
       tile('tax.fiscal', 'Rekonsiliasi Fiskal', 'fiscal', 'transaction', 'Laba komersial ke laba fiskal dan PPh badan', 'fiscal'),
-      tile('tax.payroll', 'Payroll & PPh 21', 'payroll', 'transaction', 'Gaji dan pajak karyawan'),
+      tile('tax.payroll', 'Penggajian', 'payroll', 'transaction', 'Gaji karyawan dan potongannya'),
     ],
   },
   {
     id: 'reports', label: 'Laporan', icon: 'reports', tiles: [
       tile('reports.list', 'Daftar Laporan', 'reports', 'report', 'Semua laporan keuangan'),
       tile('reports.ledger', 'Buku Besar', 'ledger', 'report', 'Mutasi per akun'),
-      tile('reports.aging', 'Piutang & Utang', 'operations', 'report', 'Umur piutang dan utang'),
+      tile('reports.aging', 'Piutang & Utang', 'scales', 'report', 'Umur piutang dan utang'),
     ],
   },
 ]
@@ -222,6 +236,7 @@ for (const module of modules) {
     const override = tileOverrides[item.key] ?? {}
     item.view = override.view ?? fallback.view
     item.write = override.write ?? fallback.write
+    item.planned = planned.has(item.key)
     if (!tileIndex.has(item.key)) tileIndex.set(item.key, item)
   }
 }
@@ -234,6 +249,11 @@ for (const key of ['settings.access', 'settings.activity']) {
 for (const item of systemTiles) tileIndex.set(item.key, item)
 
 export const allTiles = [...tileIndex.values()]
+
+/** Modul beserta halaman yang benar-benar bisa dipakai. */
+export const availableModules: MenuModule[] = modules
+  .map((module) => ({ ...module, tiles: module.tiles.filter((item) => !item.planned) }))
+  .filter((module) => module.tiles.length > 0)
 
 export function tileOf(key: PageKey): MenuTile {
   return tileIndex.get(key) ?? { key, label: key, icon: 'empty', group: 'master', hint: '', view: 'accounting.reports.view', write: 'accounting.reports.view' }

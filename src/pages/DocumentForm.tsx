@@ -10,10 +10,12 @@ import { LineGrid, emptyLine, type DocumentLine } from '../components/LineGrid'
 import { contactRequired, warehouseRequired } from '../lib/documentRules'
 import { decimal, formatMoney, fromMinor, lineTotal } from '../lib/money'
 import { messageOf } from '../components/Modal'
+import { documentTypeLabel } from '../lib/labels'
 import { useTabHandle } from '../store/tabs'
 import type { Account, Contact } from '../types/accounting'
 import type { BusinessDocument, Item, Unit, Warehouse } from '../types/operations'
 import type { Project } from '../types/reports'
+import { localToday as today } from '../lib/period'
 
 const salesTypes = ['SALES_QUOTE', 'SALES_ORDER', 'DELIVERY', 'SALES_INVOICE', 'SALES_RETURN']
 const purchaseTypes = ['PURCHASE_REQUISITION', 'PURCHASE_ORDER', 'GOODS_RECEIPT', 'PURCHASE_INVOICE', 'PURCHASE_RETURN']
@@ -49,7 +51,6 @@ const documentLabels: Record<string, string> = {
   PURCHASE_INVOICE: 'Faktur Pembelian', PURCHASE_RETURN: 'Retur Pembelian',
 }
 
-const today = () => new Date().toISOString().slice(0, 10)
 
 /**
  * Pola FORM TRANSAKSI (§4.3): header dokumen, ikon tab vertikal, grid rincian,
@@ -105,7 +106,7 @@ export function DocumentForm({
   const [journalOpen, setJournalOpen] = useState(false)
 
   // Tab dokumen menampilkan nomor setelah tersimpan dan menandai perubahan.
-  useTabHandle(dirty, saved ? `Dokumen ${saved.number}` : 'Data Baru')
+  useTabHandle(dirty, saved ? `Dokumen ${saved.number}` : `${documentTypeLabel(documentType)} baru`)
 
   const isSales = salesTypes.includes(documentType)
   const partnerLabel = isSales ? 'Pelanggan' : 'Pemasok'
@@ -183,7 +184,8 @@ export function DocumentForm({
       source_unit_id: line.unit_id ?? undefined,
       discount: String(Number(line.quantity) * line.unit_price_minor > 0 ? line.discount_minor / (Number(line.quantity) * line.unit_price_minor) * 100 : 0),
       description: line.description,
-      quantity: line.quantity,
+      // Server mengirim enam angka desimal ("50.000000"); tampilkan apa adanya: 50.
+      quantity: String(Number(line.quantity)),
       unit_price: String(fromMinor(line.unit_price_minor, scale)),
     })))
     setDirty(true)
@@ -195,7 +197,7 @@ export function DocumentForm({
     try {
       applySource(await getDocument(id))
     } catch {
-      onNotice('Dokumen hulu gagal diambil.')
+      onNotice('Dokumen sebelumnya gagal diambil.')
     }
   }
 
@@ -265,21 +267,21 @@ export function DocumentForm({
   }
 
   const panels: IconTab[] = [
-    { key: 'lines', label: 'Rincian Barang', icon: 'journal' },
-    { key: 'info', label: 'Info', icon: 'empty' },
+    { key: 'lines', label: 'Rincian barang', icon: 'journal' },
+    { key: 'info', label: 'Info lain', icon: 'empty' },
     { key: 'tax', label: 'Mata uang', icon: 'currency' },
   ]
 
   return (
     <DocumentShell
-      label={saved?.number ?? (autoNumber ? 'Data Baru' : number || 'Data Baru')}
+      label={saved?.number ?? ((!autoNumber && number) || `${documentTypeLabel(documentType)} baru`)}
       dirty={dirty}
       onBack={onCancel}
       rail={<ActionRail actions={[
         {
           icon: 'check', label: 'Simpan', primary: true, items: [
             { label: saved ? 'Tersimpan' : 'Simpan', onSelect: () => void save(false), disabled: (saving && 'Sedang menyimpan…') || (Boolean(saved) && 'Dokumen ini sudah tersimpan') },
-            { label: 'Simpan & Baru', onSelect: () => void save(true), disabled: (saving && 'Sedang menyimpan…') || (Boolean(saved) && 'Dokumen ini sudah tersimpan') },
+            { label: 'Simpan & buat lagi', onSelect: () => void save(true), disabled: (saving && 'Sedang menyimpan…') || (Boolean(saved) && 'Dokumen ini sudah tersimpan') },
           ],
         },
         {
@@ -295,7 +297,7 @@ export function DocumentForm({
         },
         {
           icon: 'journal', label: 'Proses', items: (downstream[documentType] ?? []).length === 0
-            ? [{ label: 'Tidak ada dokumen hilir', onSelect: () => undefined, disabled: 'Jenis dokumen ini tidak memiliki lanjutan' }]
+            ? [{ label: 'Tidak ada langkah lanjutan', onSelect: () => undefined, disabled: 'Dokumen ini sudah tahap terakhir' }]
             : (downstream[documentType] ?? []).map((type) => ({
               label: `Proses ke ${documentLabels[type] ?? type}`,
               onSelect: () => { if (saved) onProcess(saved, type) },
@@ -305,7 +307,7 @@ export function DocumentForm({
         {
           icon: 'more', label: 'Lainnya', items: [
             { label: 'Kosongkan rincian', onSelect: () => { setLines([emptyLine()]); setDirty(true) } },
-            { label: 'Lihat Jurnal', onSelect: () => setJournalOpen(true), disabled: !saved && 'Tersedia setelah dokumen tersimpan' },
+            { label: 'Lihat jurnal', onSelect: () => setJournalOpen(true), disabled: !saved && 'Tersedia setelah dokumen tersimpan' },
           ],
         },
       ]} />}
@@ -326,15 +328,15 @@ export function DocumentForm({
           <label className="doc-field">Tanggal <b>*</b><input type="date" value={documentDate} onChange={(event) => touch(setDocumentDate)(event.target.value)} /></label>
           <label className="doc-field">Nomor dokumen <b>*</b>
             <span className="flex items-center gap-1.5">
-              <button type="button" className="tool-icon" title={autoNumber ? 'Nomor otomatis' : 'Nomor manual'} onClick={() => touch(setAutoNumber)(!autoNumber)}>{autoNumber ? 'A' : 'M'}</button>
-              <input value={autoNumber ? 'Otomatis dari penomoran' : number} onChange={(event) => touch(setNumber)(event.target.value)} disabled={autoNumber} placeholder="Ketik nomor" />
+              <input aria-label="Nomor dokumen" value={autoNumber ? 'Otomatis' : number} onChange={(event) => touch(setNumber)(event.target.value)} disabled={autoNumber} placeholder="Ketik nomor" />
+              <button type="button" className="field-toggle" onClick={() => touch(setAutoNumber)(!autoNumber)}>{autoNumber ? 'Isi sendiri' : 'Otomatis'}</button>
             </span>
           </label>
         </div>
         <div className="doc-header-row">
-          <label className="doc-field">Ambil dari dokumen hulu
+          <label className="doc-field">Ambil dari dokumen sebelumnya
             <select value="" onChange={(event) => { if (event.target.value) void pull(event.target.value) }} disabled={sources.length === 0}>
-              <option value="">{sources.length === 0 ? 'Tidak ada dokumen hulu' : 'Ambil ▾'}</option>
+              <option value="">{sources.length === 0 ? 'Belum ada dokumennya' : 'Pilih dokumen'}</option>
               {sources.map((source) => <option key={source.id} value={source.id}>{source.number} · {documentLabels[source.document_type] ?? source.document_type}</option>)}
             </select>
           </label>
@@ -387,11 +389,11 @@ export function DocumentForm({
       </div>
 
       <div className="totals-footer">
-        <div className="totals-row"><span>Sub Total</span><span>{formatMoney(subTotal)}</span></div>
+        <div className="totals-row"><span>Subtotal</span><span>{formatMoney(subTotal)}</span></div>
         <div className="totals-row">
           <span>Diskon dokumen (%)</span>
           <span className="flex items-center gap-2">
-            <input value={documentDiscount} inputMode="decimal" onChange={(event) => touch(setDocumentDiscount)(event.target.value)} />
+            <input aria-label="Diskon dokumen (%)" value={documentDiscount} inputMode="decimal" onChange={(event) => touch(setDocumentDiscount)(event.target.value)} />
             {formatMoney(discountValue)}
           </span>
         </div>

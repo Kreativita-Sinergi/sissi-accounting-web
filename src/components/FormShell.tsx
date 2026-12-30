@@ -23,9 +23,9 @@ export function IconTabs({ tabs, active, onChange }: { tabs: IconTab[]; active: 
   return (
     <div className="icon-tabs" role="tablist">
       {tabs.map((tab) => (
-        <button key={tab.key} type="button" role="tab" aria-selected={tab.key === active} className={cx(tab.key === active && 'is-active')} onClick={() => onChange(tab.key)} title={tab.label}>
+        <button key={tab.key} type="button" role="tab" aria-selected={tab.key === active} className={cx(tab.key === active && 'is-active')} onClick={() => onChange(tab.key)}>
           <Icon name={tab.icon} />
-          <span className="icon-tab-tip">{tab.label}</span>
+          {tab.label}
         </button>
       ))}
     </div>
@@ -61,10 +61,11 @@ export function ActionRail({ actions }: { actions: RailAction[] }) {
             type="button"
             className={cx('rail-action-button', action.primary && 'is-primary')}
             onClick={() => action.items.length === 1 ? action.items[0].onSelect() : setOpen((value) => value === action.label ? null : action.label)}
-            title={action.label}
-            aria-expanded={open === action.label}
+            aria-haspopup={action.items.length > 1 ? 'menu' : undefined}
+            aria-expanded={action.items.length > 1 ? open === action.label : undefined}
           >
             <Icon name={action.icon} />
+            <span>{action.label}</span>
             {action.items.length > 1 && <Icon name="chevron" className="rail-caret" />}
           </button>
           {open === action.label && (
@@ -110,7 +111,7 @@ export function DocumentShell({
     <div className="document-shell">
       <div className="document-main">
         <div className="document-head">
-          <button type="button" className="back-to-list" onClick={onBack} title="Kembali ke daftar"><Icon name="grid" /></button>
+          <button type="button" className="back-to-list" onClick={onBack} ><Icon name="back" /> Daftar</button>
           <span className="document-chip">{label}{dirty && <i title="Ada perubahan belum disimpan" />}</span>
         </div>
         {subTabs && activeSubTab && onSubTab && <SubTabs tabs={subTabs} active={activeSubTab} onChange={onSubTab} />}
@@ -132,6 +133,7 @@ export function LookupField({
   value,
   options,
   onChange,
+  hideLabel = false,
 }: {
   label: string
   required?: boolean
@@ -139,6 +141,8 @@ export function LookupField({
   value: string
   options: Array<{ value: string; label: string }>
   onChange: (value: string) => void
+  /** Di baris saringan label cukup dibaca pembaca layar, supaya tinggi kontrol sama. */
+  hideLabel?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -148,23 +152,25 @@ export function LookupField({
   useEffect(() => {
     if (!open) return
     const dismiss = (event: MouseEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false) }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
     window.addEventListener('mousedown', dismiss)
-    return () => window.removeEventListener('mousedown', dismiss)
+    window.addEventListener('keydown', escape)
+    return () => { window.removeEventListener('mousedown', dismiss); window.removeEventListener('keydown', escape) }
   }, [open])
 
   const matches = options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 50)
 
   return (
     <div className="lookup" ref={box}>
-      <span className="lookup-label">{label}{required && <b> *</b>}</span>
+      {!hideLabel && <span className="lookup-label">{label}{required && <b> *</b>}</span>}
       {selected ? (
         <span className="lookup-chip">
-          {selected.label}
+          <span title={selected.label}>{selected.label}</span>
           <button type="button" onClick={() => onChange('')} aria-label={`Kosongkan ${label}`}><Icon name="close" /></button>
         </span>
       ) : (
-        <button type="button" className="lookup-trigger" onClick={() => { setOpen(true); setQuery('') }}>
-          <span>{placeholder}</span><Icon name="search" />
+        <button type="button" className="lookup-trigger" aria-label={`${label}: ${placeholder}`} aria-expanded={open} onClick={() => { setOpen(true); setQuery('') }}>
+          <span>{placeholder}</span><Icon name="chevron" />
         </button>
       )}
       {open && !selected && (

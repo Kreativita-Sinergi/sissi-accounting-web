@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { AccountSelect } from './AccountSelect'
 import { Icon } from './Icon'
-import { cx, MoneyInput } from './ui'
+import { MoneyInput } from './ui'
 import { formatMoney, lineTotal } from '../lib/money'
 
 export type DocumentLine = {
@@ -89,33 +89,32 @@ export function LineGrid({
   return (
     <div className="line-grid">
       <div className="line-picker">
-        <strong>Rincian Barang <b>*</b></strong>
+        <strong>Rincian barang <b>*</b></strong>
         <AccountSelect
           actionMode
-          className="ml-auto w-full max-w-md"
+          className="line-picker-select is-end"
           options={itemOptions}
-          placeholder="Cari/Pilih Barang & Jasa…"
+          placeholder="Cari barang atau jasa"
           ariaLabel="Cari atau pilih barang dan jasa"
           onChange={addFromItem}
         />
         <button type="button" onClick={() => onChange([...lines, emptyLine()])} title="Tambah baris kosong"><Icon name="plus" /> Baris</button>
       </div>
 
-      <div className="table-wrap">
+      <div className="table-wrap line-wrap">
         <table className="line-table">
           <thead>
             <tr>
               <th className="line-handle-head"><span className="sr-only">Urutan</span></th>
-              <th>Nama Barang</th>
-              <th style={{ width: '120px' }}>Kode #</th>
-              <th className="number" style={{ width: '100px' }}>Kuantitas</th>
-              <th style={{ width: '80px' }}>Satuan</th>
-              <th className="number" style={{ width: '130px' }}>@Harga</th>
-              <th className="number" style={{ width: '90px' }}>Diskon %</th>
-              {showWarehouse && <th style={{ width: '150px' }}>Gudang</th>}
-              {assetAccounts && <th style={{ width: '190px' }} title="Pilih akun aset agar baris ini dicatat sebagai aset tetap, bukan beban">Aset Tetap</th>}
-              {showNote && <th style={{ width: '170px' }}>Keterangan</th>}
-              <th className="number" style={{ width: '140px' }}>Total Harga</th>
+              <th style={{ minWidth: '240px' }}>Barang</th>
+              <th className="number" style={{ width: '92px' }}>Kuantitas</th>
+              <th style={{ width: '56px' }}>Satuan</th>
+              <th className="number" style={{ width: '120px' }}>Harga satuan</th>
+              <th className="number" style={{ width: '76px' }}>Diskon %</th>
+              {showWarehouse && <th style={{ width: '132px' }}>Gudang</th>}
+              {assetAccounts && <th style={{ width: '140px' }} title="Pilih akun aset agar baris ini dicatat sebagai aset tetap, bukan beban">Aset tetap</th>}
+              {showNote && <th style={{ width: '130px' }}>Keterangan</th>}
+              <th className="number" style={{ width: '112px' }}>Total</th>
               <th style={{ width: '34px' }}><span className="sr-only">Hapus</span></th>
             </tr>
           </thead>
@@ -131,45 +130,44 @@ export function LineGrid({
                   onDrop={() => drop(index)}
                 >
                   <td className="line-handle" title="Seret untuk mengurutkan"><Icon name="more" /></td>
-                  <td>
-                    <select value={line.item_id} onChange={(event) => {
+                  <td className="is-wide" data-label="Barang">
+                    <select aria-label={`Barang baris ${index + 1}`} value={line.item_id} onChange={(event) => {
                       const picked = items.find((candidate) => candidate.value === event.target.value)
                       update(index, { item_id: event.target.value, description: picked?.label ?? line.description })
                     }}>
-                      <option value="">— tanpa master barang —</option>
-                      {items.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                      <option value="">Pilih barang (opsional)</option>
+                      {items.map((item) => <option key={item.value} value={item.value}>{item.code} · {item.label}</option>)}
                     </select>
-                    <input value={line.description} onChange={(event) => update(index, { description: event.target.value })} onKeyDown={(event) => keyboard(event, index)} placeholder="Deskripsi baris" required />
+                    <input value={line.description} onChange={(event) => update(index, { description: event.target.value })} onKeyDown={(event) => keyboard(event, index)} placeholder="Nama barang atau jasa" aria-label={`Deskripsi baris ${index + 1}`} required />
                   </td>
-                  <td className="mono">{option?.code ?? '—'}</td>
-                  <td><input className="number" value={line.quantity} inputMode="decimal" onChange={(event) => update(index, { quantity: event.target.value })} onKeyDown={(event) => keyboard(event, index)} /></td>
-                  <td className="line-unit">{option?.unit ?? '—'}</td>
-                  <td><MoneyInput className="number" value={line.unit_price} onChange={(value) => update(index, { unit_price: value })} onKeyDown={(event) => keyboard(event, index)} /></td>
-                  <td><input className="number" value={line.discount} inputMode="decimal" onChange={(event) => update(index, { discount: event.target.value })} onKeyDown={(event) => keyboard(event, index)} /></td>
+                  <td data-label="Kuantitas"><input className="number" aria-label={`Kuantitas baris ${index + 1}`} value={line.quantity} inputMode="decimal" onChange={(event) => update(index, { quantity: event.target.value })} onKeyDown={(event) => keyboard(event, index)} /></td>
+                  <td className="line-unit" data-label="Satuan">{option?.unit ?? '—'}</td>
+                  <td data-label="Harga satuan"><MoneyInput className="number" aria-label={`Harga satuan baris ${index + 1}`} value={line.unit_price} onChange={(value) => update(index, { unit_price: value })} onKeyDown={(event) => keyboard(event, index)} /></td>
+                  <td data-label="Diskon %"><input className="number" aria-label={`Diskon persen baris ${index + 1}`} value={line.discount} inputMode="decimal" onChange={(event) => update(index, { discount: event.target.value })} onKeyDown={(event) => keyboard(event, index)} /></td>
                   {showWarehouse && (
-                    <td>
-                      <select value={line.warehouse_id} onChange={(event) => update(index, { warehouse_id: event.target.value })}>
-                        <option value="">— gudang dokumen —</option>
+                    <td className="is-wide" data-label="Gudang">
+                      <select aria-label={`Gudang baris ${index + 1}`} value={line.warehouse_id} onChange={(event) => update(index, { warehouse_id: event.target.value })}>
+                        <option value="">Ikut dokumen</option>
                         {warehouses.map((warehouse) => <option key={warehouse.value} value={warehouse.value}>{warehouse.label}</option>)}
                       </select>
                     </td>
                   )}
                   {assetAccounts && (
-                    <td>
+                    <td className="is-wide" data-label="Aset tetap">
                       <AccountSelect
                         value={line.asset_account_id ?? ''}
                         onChange={(pickedId) => update(index, { asset_account_id: pickedId })}
                         options={assetAccounts}
-                        emptyOptionLabel="— bukan aset —"
-                        placeholder="— bukan aset —"
+                        emptyOptionLabel="Bukan aset"
+                        placeholder="Bukan aset"
                         searchPlaceholder="Ketik kode atau nama akun aset…"
                         ariaLabel="Akun aset tetap"
                       />
                     </td>
                   )}
-                  {showNote && <td><input value={line.note} onChange={(event) => update(index, { note: event.target.value })} onKeyDown={(event) => keyboard(event, index)} /></td>}
-                  <td className={cx('number', 'mono')}>{formatMoney(lineTotal(line))}</td>
-                  <td>
+                  {showNote && <td className="is-wide" data-label="Keterangan"><input aria-label={`Keterangan baris ${index + 1}`} value={line.note} onChange={(event) => update(index, { note: event.target.value })} onKeyDown={(event) => keyboard(event, index)} /></td>}
+                  <td className="number mono line-total" data-label="Total">{formatMoney(lineTotal(line))}</td>
+                  <td className="line-remove-cell">
                     <button type="button" className="line-remove" onClick={() => onChange(lines.filter((_, position) => position !== index))} aria-label="Hapus baris" disabled={lines.length === 1}>
                       <Icon name="close" />
                     </button>
@@ -180,7 +178,7 @@ export function LineGrid({
           </tbody>
         </table>
       </div>
-      <p className="line-hint">Enter menambah baris baru · Ctrl+D menduplikasi baris · seret ikon di kiri untuk mengurutkan.</p>
+      <p className="line-hint">Enter menambah baris, Ctrl+D menyalin baris, dan ikon di kiri bisa diseret untuk mengurutkan.</p>
     </div>
   )
 }
