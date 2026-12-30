@@ -4,8 +4,10 @@ import type { GeneralLedgerAccount } from '../types/reports'
 import { downloadExport, getReport, listAccountsPaged } from '../api/accounting'
 import { getGeneralLedger } from '../api/analytics'
 import { useServerList } from '../lib/serverList'
-import { requestTab } from '../lib/menu'
-import { useLedgerRefresh } from '../lib/refresh'
+import { openImport } from '../lib/importTarget'
+import { useLedgerRefresh, useMasterRefresh } from '../lib/refresh'
+import { accountTypeLabel, accountTypes } from '../lib/accountTypes'
+import { AccountFields } from '../components/AccountFields'
 import { decimal, formatDate, formatMoney } from '../lib/money'
 import { Badge, Button, EmptyState, PageHeader } from '../components/ui'
 import { amount } from './ReportsPage'
@@ -20,17 +22,6 @@ const monthStart = () => `${new Date().toISOString().slice(0, 7)}-01`
 /** Saldo akhir dihitung sejak transaksi pertama, bukan sejak awal bulan. */
 const beginning = '1900-01-01'
 
-const accountTypes: Array<{ value: AccountType; label: string }> = [
-  { value: 'ASSET', label: 'Aset' },
-  { value: 'LIABILITY', label: 'Liabilitas / Utang' },
-  { value: 'EQUITY', label: 'Ekuitas / Modal' },
-  { value: 'REVENUE', label: 'Pendapatan' },
-  { value: 'COGS', label: 'Harga Pokok Penjualan' },
-  { value: 'EXPENSE', label: 'Beban' },
-  { value: 'OTHER_INCOME', label: 'Pendapatan lain-lain' },
-  { value: 'OTHER_EXPENSE', label: 'Beban lain-lain' },
-]
-
 type AccountInput = { cash_flow_category?: string; code: string; name: string; type: AccountType; normal_balance?: Account['normal_balance']; parent_id: string | null }
 
 export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChange, onDelete }: {
@@ -42,7 +33,6 @@ export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChan
   onDelete: (id: string) => Promise<void>
 }) {
   const [editor, setEditor] = useState<{ account: Account | null } | null>(null)
-  const [type, setType] = useState<AccountType>('ASSET')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [typeFilter, setTypeFilter] = usePersisted('filter.accounts.type', 'ALL')
@@ -82,6 +72,9 @@ export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChan
     filters: { type: typeFilter, status: statusFilter },
   })
 
+  // Akun juga bisa lahir dari Impor Data, rekening bank, atau Pengaturan Pajak.
+  useMasterRefresh(() => void list.reload())
+
   /** Mutasi memperbarui daftar global di App sekaligus halaman aktif. */
   async function mutate(action: () => Promise<void>) {
     await action()
@@ -90,21 +83,21 @@ export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChan
 
   function openCreate() {
     setEditor({ account: null })
-    setType('ASSET')
     setFormError(null)
   }
 
   function openEdit(account: Account) {
     setEditor({ account })
-    setType(account.type)
     setFormError(null)
   }
 
   async function submit(values: FormData) {
+    // Isian yang dikunci pada akun sistem tidak ikut terkirim oleh peramban.
+    const type = (values.get('type') as AccountType | null) ?? editing?.type ?? 'ASSET'
     const input: AccountInput = {
       cash_flow_category: String(values.get('cash_flow_category') ?? ''),
-      code: String(values.get('code')),
-      name: String(values.get('name')),
+      code: String(values.get('code')).trim(),
+      name: String(values.get('name')).trim(),
       type,
       parent_id: editing?.is_system ? editing.parent_id : String(values.get('parent_id') || '') || null,
     }
@@ -126,18 +119,17 @@ export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChan
   }
 
   const columns: Array<ListColumn<Account>> = [
-    { sortable: true, key: 'code', header: 'Kode', className: 'mono', width: '110px', sortValue: (account) => account.code, cell: (account) => account.code },
+    { sortable: true, key: 'code', header: 'Nomor akun', className: 'mono', width: '110px', sortValue: (account) => account.code, cell: (account) => account.code },
     {
       key: 'name',
       header: 'Nama akun',
       sortValue: (account) => account.name,
       cell: (account) => <>
         <div className="flex items-center gap-2"><strong>{account.name}</strong>{account.is_system && <Badge tone="info">Sistem</Badge>}</div>
-        {account.system_key && <small className="block">{account.system_key}</small>}
       </>,
     },
-    { sortable: true, key: 'type', header: 'Tipe', sortValue: (account) => account.type, cell: (account) => <span className="type-tag">{account.type.replaceAll('_', ' ')}</span> },
-    { sortable: true, key: 'normal_balance', header: 'Saldo normal', sortValue: (account) => account.normal_balance, cell: (account) => account.normal_balance },
+    { sortable: true, key: 'type', header: 'Tipe', sortValue: (account) => account.type, cell: (account) => <span className="type-tag">{accountTypeLabel(account.type)}</span> },
+    { sortable: true, key: 'normal_balance', header: 'Saldo normal', sortValue: (account) => account.normal_balance, cell: (account) => account.normal_balance === 'DEBIT' ? 'Debit' : 'Kredit' },
     { key: 'parent', header: 'Akun induk', optional: true, cell: (account) => accounts.find((candidate) => candidate.id === account.parent_id)?.code ?? '—' },
     {
       key: 'balance',
@@ -174,7 +166,6 @@ export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChan
   return (
     <section>
       <PageHeader
-        eyebrow="CHART OF ACCOUNTS"
         title="Daftar akun"
         description="Struktur akun organisasi untuk pencatatan dan laporan keuangan."
         action={<div className="page-actions"><Badge>{accounts.length} akun</Badge></div>}
@@ -189,16 +180,16 @@ export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChan
         keyOf={(account) => account.id}
         search={list.search}
         onSearch={list.setSearch}
-        searchPlaceholder="Cari kode, nama, atau tipe akun"
+        searchPlaceholder="Cari nomor, nama, atau tipe akun"
         onCreate={openCreate}
         createLabel="Akun baru"
         onRefresh={() => void list.reload()}
-        onImport={() => requestTab('settings.import')}
+        onImport={() => openImport('accounts')}
         onExport={() => void downloadExport('accounts')}
         onPrint={() => window.print()}
         rowActions={rowActions}
         onRowOpen={setDetail}
-        empty={list.error ?? (accounts.length === 0 ? 'Belum ada akun dalam chart of accounts.' : 'Tidak ada akun yang cocok dengan filter.')}
+        empty={list.error ?? (accounts.length === 0 ? 'Belum ada akun. Tambah satu per satu atau impor dari Excel.' : 'Tidak ada akun yang cocok dengan filter.')}
         filters={[
           {
             key: 'type',
@@ -222,54 +213,17 @@ export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChan
       <FormModal
         open={editor !== null}
         formKey={editing?.id ?? 'new'}
-        eyebrow={editing ? 'UBAH AKUN' : 'AKUN BARU'}
-        title={editing ? `Ubah akun ${editing.code}` : 'Tambah akun baru'}
+        title={editing ? `Ubah akun ${editing.code} · ${editing.name}` : 'Akun baru'}
         description={editing?.is_system
           ? 'Akun sistem dipakai otomatis oleh modul lain, jadi hanya namanya yang dapat diubah.'
-          : 'Saldo normal mengikuti tipe akun, kecuali untuk akun lawan seperti akumulasi penyusutan (Aset, saldo normal Kredit).'}
+          : 'Pilih tipenya dulu; nomor kosong berikutnya terisi otomatis dan boleh diganti.'}
         submitLabel={editing ? 'Simpan perubahan' : 'Tambah akun'}
         busy={saving}
         error={formError}
         onClose={() => setEditor(null)}
         onSubmit={submit}
       >
-        <div className="form-row">
-          <label>Kode akun<input name="code" inputMode="numeric" placeholder="Contoh: 1020" defaultValue={editing?.code} readOnly={editing?.is_system} required /></label>
-          <label>Nama akun<input name="name" placeholder="Contoh: Bank BCA" defaultValue={editing?.name} required /></label>
-        </div>
-        <div className="form-row">
-          <label>Tipe akun
-            <select value={type} disabled={editing?.is_system} onChange={(event) => setType(event.target.value as AccountType)}>
-              {accountTypes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          <label>Saldo normal
-            <select name="normal_balance" defaultValue={editing?.normal_balance ?? ''} disabled={editing?.is_system}>
-              <option value="">Sesuai tipe akun</option>
-              <option value="DEBIT">Debit</option>
-              <option value="CREDIT">Kredit{type === 'ASSET' ? ' — mis. akumulasi penyusutan' : ''}</option>
-            </select>
-          </label>
-          <label>Kategori arus kas
-            <select name="cash_flow_category" defaultValue={editing?.cash_flow_category ?? ''}>
-              <option value="">Otomatis berdasarkan fungsi transaksi</option>
-              {type === 'ASSET' && <option value="CASH">Kas dan setara kas</option>}
-              <option value="OPERATING">Operasi / modal kerja</option>
-              <option value="INVESTING">Investasi</option>
-              <option value="FINANCING">Pendanaan</option>
-              <option value="NON_CASH">Nonkas</option>
-            </select>
-          </label>
-          <label>Akun induk (opsional)
-            <select name="parent_id" defaultValue={editing?.parent_id ?? ''} disabled={editing?.is_system}>
-              <option value="">Tanpa akun induk</option>
-              {accounts.filter((account) => account.id !== editing?.id && account.type === type && account.is_active).map((account) => (
-                <option key={account.id} value={account.id}>{account.code} · {account.name}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <p className="modal-note">Akun induk harus bertipe sama dengan akun yang dibuat. Ubah tipe akun untuk melihat pilihan induk yang sesuai.</p>
+        <AccountFields accounts={accounts} editing={editing} />
       </FormModal>
 
       <ConfirmDialog
@@ -291,13 +245,13 @@ export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChan
         title="Hapus akun permanen?"
         confirmLabel="Hapus permanen"
         confirmationWord={removal.target?.code}
-        confirmationHint={<>Ketik kode akun <strong>{removal.target?.code}</strong> untuk konfirmasi</>}
+        confirmationHint={<>Ketik nomor akun <strong>{removal.target?.code}</strong> untuk konfirmasi</>}
         busy={removal.busy}
         error={removal.error}
         onClose={removal.close}
         onConfirm={() => removal.run((account) => mutate(() => onDelete(account.id)))}
         description={<>
-          <strong>{removal.target?.code} · {removal.target?.name}</strong> akan hilang dari chart of accounts dan tindakan ini tidak dapat dibatalkan.
+          <strong>{removal.target?.code} · {removal.target?.name}</strong> akan hilang dari daftar akun dan tindakan ini tidak dapat dibatalkan.
           Penghapusan ditolak jika akun masih menjadi induk atau pernah dipakai jurnal, mapping, bank, produk, aset, anggaran, maupun data operasional lain.
         </>}
       />
@@ -354,7 +308,7 @@ function AccountDetail({ account, scale, onClose, onEdit }: {
       size="xl"
       eyebrow="DETAIL AKUN"
       title={`${account.code} · ${account.name}`}
-      description={`${account.type.replaceAll('_', ' ')} · saldo normal ${account.normal_balance}${account.is_system ? ' · akun sistem' : ''}`}
+      description={`${accountTypeLabel(account.type)} · saldo normal ${account.normal_balance === 'DEBIT' ? 'Debit' : 'Kredit'}${account.is_system ? ' · akun sistem' : ''}`}
       onClose={onClose}
       footer={<Button variant="secondary" icon="edit" onClick={() => onEdit(account)}>Ubah akun</Button>}
     >

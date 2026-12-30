@@ -52,9 +52,10 @@
   html, body, #root { min-width: 320px; min-height: 100%; }
   body { @apply m-0 min-h-screen text-[13px] antialiased; background: var(--bg); color: var(--fg); font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; }
   button { @apply cursor-pointer; }
-  button:focus-visible, input:focus-visible, select:focus-visible { @apply outline-3 outline-offset-1 outline-blue-200; }
-  label { @apply grid min-w-0 gap-1.5 text-[10px] font-bold text-slate-600; }
-  input, select { @apply min-h-8.5 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 shadow-xs outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:ring-3 focus:ring-blue-100; }
+  button:focus-visible, input:focus-visible, select:focus-visible { @apply outline-2 outline-offset-2; outline-color: var(--accent); }
+  label { @apply grid min-w-0 content-start gap-1.5 text-[12px] font-semibold; color: var(--fg-muted); }
+  input, select { @apply min-h-8.5 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 shadow-xs outline-none transition placeholder:text-slate-500 focus:border-[color:var(--accent)] focus:ring-3 focus:ring-[color:var(--accent-soft)]; }
+  input[type="checkbox"], input[type="radio"] { @apply min-h-4 w-4 p-0 shadow-none; height: 16px; accent-color: var(--accent); }
   table { @apply w-full border-collapse text-[13px] tabular-nums; }
   th, td { @apply h-9 border-b px-2 py-1.5 text-left align-middle; border-color: var(--border); }
   th { @apply text-[11px] font-bold text-[color:var(--fg-muted)]; background: var(--surface-alt); }
@@ -66,7 +67,7 @@
 
 @layer components {
   /* ---- Shell: top bar 56px + tab bar 40px + icon rail 64px (§3.1) ---- */
-  .app-shell { @apply grid h-screen; grid-template-rows: var(--topbar-h) var(--tabbar-h) minmax(0, 1fr); }
+  .app-shell { @apply grid h-screen grid-cols-[minmax(0,1fr)]; grid-template-rows: var(--topbar-h) var(--tabbar-h) minmax(0, 1fr); }
   .topbar { @apply flex items-center gap-4 px-3 text-white; background: #292e31; }
   .topbar-brand { @apply flex items-center gap-2.5; }
   .topbar-brand img { @apply size-8 rounded-lg; }
@@ -152,7 +153,7 @@
   .pill { @apply inline-flex min-h-6 items-center whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-600; }
   .pill.success { @apply bg-emerald-50 text-emerald-700; }
   .pill.warning { @apply bg-orange-50 text-orange-800; }
-  .pill.info { @apply border border-blue-200 bg-blue-50 text-blue-700; }
+  .pill.info { background: var(--surface-alt); color: var(--fg-muted); }
   .primary, .secondary { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-bold shadow-xs transition disabled:pointer-events-none disabled:opacity-45; }
   .primary { @apply border-brand bg-brand text-white hover:border-brand-strong hover:bg-brand-strong; }
   .secondary { @apply border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50; }
@@ -239,27 +240,27 @@
   .company-form-section header span { @apply text-[11px] text-slate-500; }
   .company-form-section textarea { @apply min-h-20 w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 shadow-xs outline-none transition placeholder:text-slate-400 focus:border-blue-300 focus:ring-3 focus:ring-blue-100; }
   .company-form-actions { @apply flex justify-end; }
-  .get-started-banner { @apply mt-4.5 grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-5 border-blue-200 bg-linear-to-r from-blue-50 to-white p-5 max-sm:grid-cols-[60px_1fr] max-sm:gap-3.5; }
+  .get-started-banner { @apply mt-4.5 grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-5 p-5 max-sm:grid-cols-[60px_1fr] max-sm:gap-3.5; }
   .get-started-banner h2 { @apply mt-1 mb-1 font-display text-lg font-extrabold; }
   .get-started-banner p:not(.eyebrow) { @apply m-0 text-xs leading-relaxed text-slate-500; }
   .get-started-banner > button { @apply max-sm:col-span-2 max-sm:w-full; }
-  .get-started-ring { @apply grid size-16 place-items-center content-center rounded-full border-5 border-blue-200 bg-white text-center max-sm:size-14; }
+  .get-started-ring { @apply grid size-16 place-items-center content-center rounded-full border-4 border-[color:var(--accent-soft)] bg-white text-center max-sm:size-14; }
   .get-started-ring strong, .get-started-ring span { @apply block; }
-  .get-started-ring strong { @apply font-display text-base font-extrabold text-blue-700; }
-  .get-started-ring span { @apply text-[8px] font-bold text-slate-400 uppercase; }
+  .get-started-ring strong { @apply font-display text-base font-extrabold; color: var(--accent); }
+  .get-started-ring span { @apply text-[11px]; color: var(--fg-muted); }
 
-  .table-wrap { @apply overflow-x-auto; }
+  .table-wrap { @apply relative overflow-x-auto; }
   .table-wrap.panel, .data-panel { @apply overflow-hidden; }
   .mono { @apply font-mono text-[.93em] tabular-nums; }
-  .block { @apply mt-1 block text-[10px] font-normal text-slate-400; }
-  .type-tag { @apply inline-flex rounded-md bg-blue-50 px-2 py-1 text-[9px] font-bold text-blue-700; }
+  .block { @apply mt-0.5 block text-[12px] font-normal; color: var(--fg-muted); }
+  .type-tag { @apply inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold; background: var(--surface-alt); color: var(--fg-muted); }
   .status { @apply text-[10px] font-bold text-slate-400; }
   .status.active { @apply text-emerald-700; }
   .number { @apply text-right tabular-nums; }
   .data-panel { @apply mt-4.5; }
-  .panel-heading { @apply flex min-h-16 items-center justify-between border-b border-slate-200 px-5 py-3.5; }
+  .panel-heading { @apply flex min-h-16 items-center justify-between gap-x-4 gap-y-3 max-sm:flex-wrap border-b border-slate-200 px-5 py-3.5; }
   .panel-heading h2 { @apply m-0 font-display text-base font-extrabold text-slate-950; }
-  .panel-heading p { @apply mt-1 mb-0 text-[11px] text-slate-500; }
+  .panel-heading p { @apply mt-1 mb-0 text-[12px] text-slate-600; }
   .table-empty { @apply grid min-h-36 place-items-center p-9 text-center text-xs text-slate-400; }
 
   .form-panel { @apply p-5.5 max-sm:p-4.5; }
@@ -272,7 +273,7 @@
   .section-title { @apply mb-5 flex items-center justify-between; }
   .section-title > div { @apply flex items-center gap-2.5; }
   .section-title h2 { @apply m-0; }
-  .section-icon { @apply grid size-8.5 place-items-center rounded-lg bg-blue-50 text-[10px] font-extrabold text-blue-700; }
+  .section-icon { @apply grid size-8.5 place-items-center rounded-lg text-[12px] font-extrabold; background: var(--accent-soft); color: var(--accent); }
   .wide-form { @apply mb-4.5; }
   .wide-form > .form-row { @apply mb-3.5; }
   .split-grid { @apply mb-4.5 grid grid-cols-2 gap-4.5 max-[960px]:grid-cols-1; }
@@ -311,46 +312,158 @@
   .record-row strong { @apply text-xs text-slate-800; }
   .record-row small { @apply mt-1 max-w-56 overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-slate-400; }
 
-  .onboarding-progress { @apply mb-4.5 grid grid-cols-[140px_minmax(160px,1fr)_auto] items-center gap-4 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3.5 max-sm:grid-cols-[1fr_auto]; }
-  .onboarding-progress > div:first-child { @apply flex items-center justify-between gap-3; }
-  .onboarding-progress span { @apply text-[10px] font-bold text-blue-700; }
-  .onboarding-progress strong { @apply font-display text-base font-extrabold text-blue-900; }
-  .progress-track { @apply h-2 overflow-hidden rounded-full bg-blue-100 max-sm:order-3 max-sm:col-span-2; }
-  .progress-track i { @apply block h-full rounded-full bg-brand transition-all duration-300; }
-  .onboarding-layout { @apply grid grid-cols-[260px_minmax(0,1fr)] items-start gap-4.5 max-[960px]:grid-cols-1; }
-  .onboarding-steps { @apply overflow-hidden p-2 max-[960px]:flex max-[960px]:overflow-x-auto; }
-  .onboarding-steps button { @apply flex min-h-14 w-full items-center gap-3 rounded-lg border-0 bg-transparent px-3 py-2.5 text-left transition hover:bg-slate-50 max-[960px]:min-w-48; }
-  .onboarding-steps button > span { @apply grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-[10px] font-extrabold text-slate-500; }
+  /* ---- Persiapan awal ---- */
+  .onboarding-layout { @apply grid grid-cols-[248px_minmax(0,1fr)] items-start gap-4 max-[960px]:grid-cols-1; }
+  .onboarding-steps { @apply overflow-hidden p-1.5 max-[960px]:flex max-[960px]:overflow-x-auto; }
+  .onboarding-steps button { @apply flex min-h-12 w-full items-center gap-3 rounded-md border-0 bg-transparent px-2.5 py-2 text-left transition-colors max-[960px]:w-auto max-[960px]:min-w-48; }
+  .onboarding-steps button:hover { background: var(--surface-alt); }
+  .onboarding-steps button > span { @apply grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-bold tabular-nums; background: var(--surface-alt); color: var(--fg-muted); }
   .onboarding-steps button strong, .onboarding-steps button small { @apply block; }
-  .onboarding-steps button strong { @apply text-[11px] text-slate-700; }
-  .onboarding-steps button small { @apply mt-0.5 text-[9px] text-slate-400; }
-  .onboarding-steps button.active { @apply bg-blue-50; }
-  .onboarding-steps button.active > span { @apply bg-brand text-white; }
-  .onboarding-steps button.resolved > span { @apply bg-emerald-100 text-emerald-700; }
-  .onboarding-card { @apply min-h-146 p-7 max-sm:min-h-0 max-sm:p-4.5; }
-  .onboarding-card-head { @apply mb-6 flex items-center gap-4 border-b border-slate-100 pb-5; }
-  .onboarding-card-head > span { @apply grid size-11 place-items-center rounded-xl bg-slate-900 font-display text-sm font-extrabold text-white; }
-  .onboarding-card-head h2 { @apply mt-1 mb-0 font-display text-xl font-extrabold text-slate-950; }
+  .onboarding-steps button strong { @apply text-[12px] font-semibold; color: var(--fg); }
+  .onboarding-steps button small { @apply text-[11px]; color: var(--fg-muted); }
+  .onboarding-steps button.active { background: var(--accent-soft); }
+  .onboarding-steps button.resolved > span { @apply bg-emerald-100 text-emerald-800; }
+  .onboarding-steps button.active > span { @apply text-white; background: var(--accent); }
+  .onboarding-card { @apply p-6 max-sm:p-4; }
+  .onboarding-card-head { @apply mb-5; }
+  .onboarding-card-head h2 { @apply mt-0.5 mb-1 text-lg font-bold outline-none; color: var(--fg); }
+  .onboarding-card-head p { @apply m-0 text-[13px] leading-relaxed; color: var(--fg-muted); }
+  .onboarding-card-head p:first-child { @apply text-[12px] font-semibold tabular-nums; }
   .setup-form { @apply grid max-w-3xl gap-4; }
-  .setup-form fieldset { @apply m-0 rounded-xl border border-slate-200 p-4; }
-  .setup-form legend { @apply px-2 text-[10px] font-bold text-slate-600; }
-  .workflow-grid { @apply grid grid-cols-2 gap-2.5 max-sm:grid-cols-1; }
-  .workflow-option { @apply flex min-h-14 cursor-pointer grid-cols-none items-center gap-3 rounded-lg border border-slate-200 p-3 hover:border-blue-300 hover:bg-blue-50; }
-  .workflow-option input { @apply min-h-4 w-4 shrink-0; }
+  .setup-form fieldset { @apply m-0 border-0 p-0; }
+  .setup-form legend { @apply mb-2 p-0 text-[12px] font-semibold; color: var(--fg-muted); }
+  .workflow-grid { @apply grid grid-cols-2 gap-2 max-sm:grid-cols-1; }
+  .workflow-grid.is-single { @apply grid-cols-1; }
+  .workflow-option { @apply flex min-h-14 cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors; border-color: var(--border); }
+  .workflow-option:hover { border-color: var(--border-strong); }
+  .workflow-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .workflow-option input, .check-row input { @apply mt-0.5 min-h-4 w-4 shrink-0 p-0 shadow-none; accent-color: var(--accent); }
   .workflow-option span, .workflow-option strong, .workflow-option small { @apply block; }
-  .workflow-option strong { @apply text-[11px] text-slate-700; }
-  .workflow-option small { @apply mt-0.5 text-[9px] font-normal text-slate-400; }
-  .setup-note { @apply rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-[11px] leading-relaxed text-blue-800; }
-  .setup-actions { @apply mt-2 flex items-center justify-end gap-2.5 max-sm:flex-col-reverse max-sm:items-stretch; }
-  .setup-choice { @apply mx-auto grid max-w-xl place-items-center py-12 text-center; }
-  .setup-choice h3 { @apply mt-4 mb-2 font-display text-xl font-extrabold; }
-  .setup-choice p { @apply mt-0 mb-5 max-w-lg text-xs leading-relaxed text-slate-500; }
-  .setup-review { @apply grid gap-5; }
-  .readiness-grid { @apply grid grid-cols-4 gap-3 max-[1100px]:grid-cols-2 max-sm:grid-cols-1; }
-  .readiness-grid > div { @apply rounded-xl border border-slate-200 bg-slate-50 p-4; }
-  .readiness-grid span, .readiness-grid strong { @apply block; }
-  .readiness-grid span { @apply text-[10px] text-slate-500; }
-  .readiness-grid strong { @apply mt-1.5 font-display text-lg font-extrabold; }
+  .workflow-option strong { @apply text-[13px] font-semibold; color: var(--fg); }
+  .workflow-option small { @apply mt-0.5 text-[12px] leading-snug font-normal; color: var(--fg-muted); }
+  .setup-note { @apply m-0 text-[12px] leading-relaxed; color: var(--fg-muted); }
+  .setup-actions { @apply mt-1 flex flex-wrap items-center justify-end gap-2.5; }
+  .save-state { @apply mr-auto inline-flex min-h-6 items-center gap-1.5 text-[12px] font-semibold text-emerald-700; }
+  .setup-nav { @apply mt-6 flex max-w-3xl items-center justify-end gap-2.5 border-t pt-4; border-color: var(--border); }
+  .setup-nav > :first-child:not(:last-child) { @apply mr-auto; }
+  .setup-links { @apply m-0 grid max-w-3xl list-none divide-y p-0; border-color: var(--border); }
+  .setup-links li { @apply grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-4 py-4 max-sm:grid-cols-[24px_minmax(0,1fr)]; border-color: var(--border); }
+  .setup-links li > svg { @apply size-5.5; color: var(--accent); }
+  .setup-links li > button { @apply max-sm:col-start-2 max-sm:justify-self-start; }
+  .setup-links strong { @apply text-[13px] font-semibold; color: var(--fg); }
+  .setup-links p { @apply mt-0.5 mb-0 text-[12px] leading-relaxed; color: var(--fg-muted); }
+  .setup-summary { @apply m-0 grid max-w-3xl; }
+  .setup-summary.is-inset { @apply px-5 py-1; }
+  .setup-summary > div { @apply grid grid-cols-[180px_minmax(0,1fr)] gap-4 border-b py-3 last:border-b-0 max-sm:grid-cols-1 max-sm:gap-0.5; border-color: var(--border); }
+  .setup-summary dt { @apply text-[12px]; color: var(--fg-muted); }
+  .setup-summary dd { @apply m-0 text-[13px] font-semibold; color: var(--fg); }
+
+  /* ---- Saldo awal ---- */
+  .opening-top { @apply flex flex-wrap items-end justify-between gap-3; }
+  .opening-top label { @apply w-48; }
+  .opening-grid { @apply rounded-lg border; border-color: var(--border); }
+  .opening-head, .opening-row { @apply grid grid-cols-[minmax(0,1fr)_104px_minmax(130px,190px)_28px] items-center gap-2 px-3 max-sm:grid-cols-[minmax(0,1fr)_104px_28px]; }
+  .opening-head { @apply h-8 rounded-t-lg text-[12px] font-semibold max-sm:hidden; background: var(--surface-alt); color: var(--fg-muted); }
+  .opening-row { @apply border-t py-1.5 first:border-t-0; border-color: var(--border); }
+  .opening-row > .number { @apply max-sm:order-4 max-sm:col-span-3; }
+  .opening-add { @apply m-3; }
+  .opening-totals { @apply m-0 ml-auto grid w-full max-w-sm gap-1; }
+  .opening-totals > div { @apply flex items-baseline justify-between gap-4 text-[13px]; }
+  .opening-totals dt { color: var(--fg-muted); }
+  .opening-totals dd { @apply m-0 font-semibold; color: var(--fg); }
+  .opening-posted { @apply m-0 grid list-none divide-y p-0; }
+  .opening-posted li { @apply grid grid-cols-[minmax(0,1fr)_auto_auto] gap-4 py-2 text-[12px]; border-color: var(--border); }
+
+  /* ---- Isian: keterangan, pratinjau, sisipan ---- */
+  .field { @apply grid min-w-0 content-start gap-1.5 text-[12px] font-semibold; color: var(--fg-muted); }
+  .field-hint { @apply m-0 block text-[12px] leading-snug font-normal; color: var(--fg-muted); }
+  .field-hint.is-warning { color: #8A4B08; }
+  .field-hint.is-error { color: #B42318; }
+  input[aria-invalid="true"] { border-color: var(--danger); }
+  .link-button { @apply border-0 bg-transparent p-0 text-left text-[12px] font-semibold underline underline-offset-2; color: var(--accent); }
+  .account-identity { @apply grid grid-cols-[minmax(140px,.6fr)_minmax(0,1.4fr)] gap-3 max-sm:grid-cols-1; }
+  .account-preview { @apply flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg px-3.5 py-2.5 text-[12px]; background: var(--surface-alt); color: var(--fg-muted); }
+  .account-preview strong { @apply text-[13px]; color: var(--fg); }
+  .form-more summary { @apply w-fit cursor-pointer text-[12px] font-semibold; color: var(--fg-muted); }
+  .form-more[open] summary { @apply mb-3; }
+  .notice { @apply mb-4 grid grid-cols-[18px_minmax(0,1fr)] gap-3 rounded-lg border px-4 py-3 text-[13px] leading-relaxed; }
+  .notice svg { @apply mt-0.5 size-4.5; }
+  .notice p { @apply m-0; }
+  .notice.is-error { border-color: #FDA29B; background: #FEF3F2; color: #912018; }
+  .notice.is-success { border-color: #A6E3C0; background: #ECFDF3; color: #085D3A; }
+  .notice.is-warning { border-color: #F3D9A4; background: #FDF6E7; color: #6B4E0F; }
+
+  /* ---- Impor data ---- */
+  .import-layout { @apply grid grid-cols-[220px_minmax(0,1fr)] items-start gap-4 max-[960px]:grid-cols-1; }
+  .import-kinds { @apply grid p-1.5; }
+  .import-kinds p { @apply mx-2.5 mt-2 mb-2 text-[12px] leading-snug; color: var(--fg-muted); }
+  .import-kinds button { @apply min-h-9 rounded-md border-0 bg-transparent px-2.5 text-left text-[13px] font-semibold transition-colors; color: var(--fg); }
+  .import-kinds button:hover { background: var(--surface-alt); }
+  .import-kinds button.active { background: var(--accent-soft); color: var(--accent); }
+  .import-steps { @apply grid gap-6 p-6 max-sm:p-4; }
+  .import-steps h2 { @apply m-0 text-lg font-bold; color: var(--fg); }
+  .import-step { @apply grid justify-items-start gap-2; }
+  .import-step h3 { @apply m-0 text-[13px] font-bold; color: var(--fg); }
+  .import-step > p { @apply m-0 max-w-2xl text-[13px] leading-relaxed; color: var(--fg-muted); }
+  .import-date { @apply w-48; }
+  .import-outcome { @apply outline-none empty:hidden; }
+  .import-outcome .notice { @apply mb-0; }
+  .drop-zone { @apply grid w-full grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-4 rounded-lg border border-dashed px-5 py-5 transition-colors max-sm:grid-cols-[28px_minmax(0,1fr)]; border-color: var(--border-strong); }
+  .drop-zone > svg { @apply size-6.5; color: var(--fg-muted); }
+  .drop-zone strong, .drop-zone span { @apply block; }
+  .drop-zone strong { @apply truncate text-[13px] font-semibold; color: var(--fg); }
+  .drop-zone span { @apply text-[12px]; color: var(--fg-muted); }
+  .drop-zone > button { @apply max-sm:col-start-2 max-sm:justify-self-start; }
+  .drop-zone.is-dragging { border-color: var(--accent); background: var(--accent-soft); }
+  .drop-zone.has-file { @apply border-solid; }
+  .drop-zone.has-file > svg { color: var(--accent); }
+
+  /* ---- Pajak ---- */
+  .tax-switches { @apply m-0 list-none divide-y p-0; }
+  .tax-switches li { @apply grid grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-4 px-5 py-4 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:px-4; border-color: var(--border); }
+  .tax-switches li > svg { @apply mt-0.5 size-5.5 max-sm:hidden; color: var(--fg-muted); }
+  .tax-switches li:has([aria-checked="true"]) > svg { color: var(--accent); }
+  .tax-switches strong { @apply text-[14px] font-semibold; color: var(--fg); }
+  .tax-switches p { @apply mt-0.5 mb-1 max-w-2xl text-[13px] leading-relaxed; color: var(--fg-muted); }
+  .switch { @apply inline-flex min-h-8 items-center gap-2 rounded-md border-0 bg-transparent p-1 disabled:opacity-50; }
+  .switch > span { @apply relative block h-5.5 w-10 rounded-full transition-colors; background: #7A828C; }
+  .switch > span::after { @apply absolute top-0.75 left-0.75 block size-4 rounded-full bg-white transition-transform content-['']; }
+  .switch[aria-checked="true"] > span { background: var(--accent); }
+  .switch[aria-checked="true"] > span::after { @apply translate-x-4.5; }
+  .switch em { @apply w-9 text-left text-[12px] font-semibold not-italic; color: var(--fg); }
+  .period-field { @apply w-44 shrink-0; }
+  .figure-row { @apply m-0 grid grid-cols-3 divide-x max-sm:grid-cols-1 max-sm:divide-x-0 max-sm:divide-y; }
+  .figure-row > div { @apply px-5 py-4; border-color: var(--border); }
+  .figure-row dt { @apply text-[12px]; color: var(--fg-muted); }
+  .figure-row dd { @apply m-0 mt-1 text-lg font-semibold; color: var(--fg); }
+  .figure-row .is-result dd { color: var(--accent); }
+  /* ---- Berkas Coretax ---- */
+  .coretax-group { @apply m-0 mb-5 min-w-0 border-0 p-0; }
+  .coretax-group legend, .coretax-group h3 { @apply m-0 mb-1 p-0 text-[13px] font-bold; color: var(--fg); }
+  .coretax-group ul { @apply m-0 mt-2 list-none divide-y rounded-lg border p-0; border-color: var(--border); }
+  .coretax-group li { border-color: var(--border); }
+  .coretax-group li > label, .coretax-group li > div { @apply grid grid-cols-[18px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 px-4 py-2.5 text-[13px] font-normal; color: var(--fg); }
+  .coretax-group li > label { @apply cursor-pointer; }
+  .coretax-group li > label:hover { background: var(--surface-alt); }
+  .coretax-group li input { @apply mt-0.5; }
+  .coretax-group li svg { @apply mt-0.5 size-4; color: #8A4B08; }
+  .coretax-main { @apply min-w-0 break-words; }
+  .coretax-amount { @apply text-right; }
+  .coretax-group small { @apply col-start-2 col-end-4 text-[12px] leading-snug; color: var(--fg-muted); }
+  .coretax-group small.is-warning { color: #8A4B08; }
+  .coretax-empty { @apply m-0 mb-4 text-[13px]; color: var(--fg-muted); }
+  .data-export { @apply mt-4 justify-items-start; }
+  .figure-row + .notice { @apply mt-4 mb-0; }
+  .fiscal-sheet { @apply p-6 max-sm:p-4; }
+  .fiscal-head { @apply mb-3 flex flex-wrap items-center justify-between gap-3; }
+  .fiscal-head h2 { @apply m-0 text-base font-bold; color: var(--fg); }
+  .fiscal-sheet dl { @apply m-0 max-w-2xl; }
+  .fiscal-sheet dl > div { @apply flex items-baseline justify-between gap-6 py-1.5 text-[13px]; color: var(--fg); }
+  .fiscal-sheet dt small { @apply block text-[12px] font-normal; color: var(--fg-muted); }
+  .fiscal-sheet dd { @apply m-0 whitespace-nowrap; }
+  .fiscal-sheet .is-strong { @apply mb-2 border-t font-bold; border-color: var(--border-strong); }
+  .fiscal-sheet .is-total { @apply mt-1 border-t-2 pt-3 text-[15px] font-bold; border-color: var(--fg); }
+
   .callout { @apply mb-4.5 flex items-start gap-3.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3.5 text-amber-900 max-sm:grid max-sm:gap-1.5; }
   .callout strong { @apply whitespace-nowrap text-[11px]; }
   .callout span { @apply text-[11px] leading-relaxed; }
@@ -362,7 +475,7 @@
   .journal-lines { @apply grid; }
   .journal-line { @apply border-t border-slate-100 px-3 py-2.5 first:border-t-0 max-sm:mb-2.5 max-sm:grid-cols-[28px_1fr] max-sm:rounded-xl max-sm:border max-sm:border-slate-200 max-sm:bg-slate-50 max-sm:p-3; }
   .journal-line > input, .journal-line > select, .journal-line > button, .journal-line > .account-select { @apply max-sm:col-start-2; }
-  .line-number { @apply grid size-6.5 place-items-center rounded-md bg-blue-100 text-[11px] font-bold text-blue-700; }
+  .line-number { @apply grid size-6.5 place-items-center rounded-md text-[11px] font-bold; background: var(--surface-alt); color: var(--fg-muted); }
   .line-remove { @apply grid size-7 place-items-center rounded-md border-0 bg-transparent text-lg text-slate-400 hover:bg-red-50 hover:text-red-700 max-sm:justify-self-end; }
   .form-actions { @apply mt-4.5 flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch; }
   .journal-balance { @apply ml-auto flex gap-4.5 text-[10px] text-slate-500 max-sm:order-first max-sm:ml-0 max-sm:justify-between; }
@@ -370,7 +483,7 @@
 
   .tabs { @apply mb-4 inline-flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-100 p-1; }
   .tabs button { @apply min-h-8.5 rounded-lg border-0 bg-transparent px-3 py-1.5 text-[11px] font-bold text-slate-500; }
-  .tabs button.active { @apply bg-white text-blue-800 shadow-sm; }
+  .tabs button.active { @apply bg-white shadow-sm; color: var(--accent); }
   .date-filter { @apply flex items-center gap-2 max-sm:flex-wrap; }
   .date-filter input { @apply w-36 max-sm:w-[calc(50%-4px)]; }
   .report-panel { @apply min-h-85 p-6 max-sm:p-3.5; }
@@ -392,16 +505,16 @@
   .modal-head-danger h2 { @apply text-red-950; }
   .modal-eyebrow { @apply m-0 mb-1 font-display text-[9px] font-bold tracking-[.16em] text-brand uppercase; }
   .modal-head-danger .modal-eyebrow { @apply text-red-700; }
-  .modal-description { @apply mt-1.5 mb-0 max-w-2xl text-[11px] leading-relaxed text-slate-500; }
+  .modal-description { @apply mt-1.5 mb-0 max-w-2xl text-[12px] leading-relaxed text-slate-600; }
   .modal-close { @apply grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent text-slate-400 transition hover:bg-slate-200 hover:text-slate-700; }
   .modal-body { @apply max-h-[70vh] overflow-y-auto px-6 py-5 max-sm:px-4.5; }
   .modal-foot { @apply flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-3.5 max-sm:px-4.5; }
-  .modal-error { @apply mt-0 mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-red-700; }
+  .modal-error { @apply mt-0 mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-red-800; }
   .modal-form { @apply grid gap-3.5; }
   .modal-form .form-row { @apply gap-3; }
   .modal-form fieldset { @apply m-0 grid gap-3 rounded-xl border border-slate-200 p-4; }
-  .modal-form legend { @apply px-2 text-[10px] font-bold text-slate-600; }
-  .modal-note { @apply rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[10px] leading-relaxed text-blue-800; }
+  .modal-form legend { @apply px-2 text-[12px] font-semibold; color: var(--fg-muted); }
+  .modal-note { @apply rounded-lg px-3.5 py-2.5 text-[12px] leading-relaxed; background: var(--surface-alt); color: var(--fg-muted); }
   .confirm-body { @apply grid grid-cols-[36px_minmax(0,1fr)] items-start gap-3.5 text-[12px] leading-relaxed text-slate-600; }
   .confirm-body > span { @apply grid size-9 place-items-center rounded-xl bg-slate-100 text-slate-500; }
   .confirm-body-danger { @apply text-red-900; }
@@ -409,9 +522,9 @@
   .confirm-body strong { @apply text-slate-900; }
   .confirm-body-danger strong { @apply text-red-950; }
 
-  .panel-heading-actions { @apply flex shrink-0 items-center gap-2.5; }
+  .panel-heading-actions { @apply flex shrink-0 flex-wrap items-center max-sm:shrink gap-2.5; }
   .panel-toolbar { @apply flex flex-wrap items-center gap-2.5 border-b border-slate-100 bg-slate-50/60 px-5 py-3; }
-  .search-field { @apply flex min-h-9.5 min-w-56 flex-1 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-slate-400 shadow-xs focus-within:border-blue-300 focus-within:ring-3 focus-within:ring-blue-100 max-sm:min-w-full; }
+  .search-field { @apply flex min-h-9.5 min-w-56 flex-1 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-slate-400 shadow-xs focus-within:border-[color:var(--accent)] focus-within:ring-3 focus-within:ring-[color:var(--accent-soft)] max-sm:min-w-full; }
   .search-field input { @apply min-h-8 border-0 bg-transparent p-0 shadow-none focus:border-0 focus:ring-0; }
   .search-field > button { @apply grid size-5 shrink-0 place-items-center rounded-full border-0 bg-slate-100 p-0 text-slate-500 hover:bg-slate-200 hover:text-slate-700; }
   .actions-head, .actions-cell { @apply w-12 text-right; }
@@ -432,8 +545,8 @@
   .page-actions { @apply flex flex-wrap items-center gap-2; }
   .stack { @apply grid gap-4.5; }
 
-  .toast { @apply fixed top-4.5 right-5 z-50 flex min-h-11 max-w-md items-center justify-between gap-4.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-[11px] text-blue-800 shadow-xl max-sm:top-2.5 max-sm:right-3 max-sm:left-3; }
-  .toast button { @apply grid size-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-lg text-blue-700 hover:bg-blue-100; }
+  .toast { @apply fixed bottom-5 left-1/2 z-50 w-max -translate-x-1/2 flex min-h-11 max-w-md items-center justify-between gap-4 rounded-lg border bg-white px-4 py-2.5 text-[13px] shadow-lg max-sm:max-w-[calc(100vw-24px)]; border-color: var(--border-strong); color: var(--fg); }
+  .toast button { @apply grid size-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 hover:bg-[color:var(--surface-alt)]; color: var(--fg-muted); }
 }
 
 @keyframes flyout-in { from { opacity: 0; transform: translateX(-6px); } }
@@ -498,7 +611,7 @@
 
   .list-toolbar { @apply flex flex-wrap items-center gap-2 border-b px-3 py-2; border-color: var(--border); }
   .list-toolbar-right { @apply ml-auto flex flex-wrap items-center gap-1.5; }
-  .tool-primary { @apply inline-flex min-h-8 items-center gap-1.5 rounded-md border-0 px-2.5 text-[12px] font-bold text-white disabled:opacity-40; background: var(--info, #1565C0); }
+  .tool-primary { @apply inline-flex min-h-8 items-center gap-1.5 rounded-md border-0 px-2.5 text-[12px] font-bold text-white disabled:opacity-40; background: var(--accent); }
   .tool-primary svg { @apply size-4; }
   .tool-icon { @apply grid size-8 place-items-center rounded-md border bg-white; border-color: var(--border); color: var(--fg-muted); }
   .tool-icon:hover { border-color: var(--border-strong); color: var(--fg); }
@@ -660,6 +773,7 @@
   .totals-row { @apply ml-auto flex w-full max-w-md items-center justify-between gap-6 text-[12px]; color: var(--fg-muted); }
   .totals-row span:last-child { @apply font-bold tabular-nums; color: var(--fg); }
   .totals-row.is-total { @apply mt-1 border-t pt-2 text-[15px] font-extrabold; border-color: var(--border-strong); color: var(--fg); }
+  .totals-row select { @apply h-8 min-h-8 w-auto py-1 text-[12px]; }
   .totals-row input { @apply h-7 w-24 text-right text-[12px]; }
 
   .line-grid { @apply overflow-hidden rounded-lg border; border-color: var(--border); }

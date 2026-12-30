@@ -1,3 +1,5 @@
+import { useTaxModules } from '../lib/taxModules'
+import { vatChoices, vatPercentOf } from '../lib/taxOptions'
 import { useEffect, useState } from 'react'
 import { createDocument, getDocument, listDocumentsPaged } from '../api/operations'
 import { openDocumentPrint } from '../api/print'
@@ -84,7 +86,9 @@ export function DocumentForm({
   const [currency, setCurrency] = useState('IDR')
   const [rateNumerator, setRateNumerator] = useState('16000')
   const [rateDenominator, setRateDenominator] = useState('1')
+  const { modules } = useTaxModules()
   const [taxPercent, setTaxPercent] = useState('0')
+  const [customVat, setCustomVat] = useState(false)
   const [documentDiscount, setDocumentDiscount] = useState('0')
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<DocumentLine[]>([emptyLine()])
@@ -168,6 +172,10 @@ export function DocumentForm({
       onNotice(`Dokumen ${source.number} tidak memiliki rincian baris untuk disalin.`)
       return
     }
+    // PPN ikut dokumen sumbernya, supaya faktur dan retur tidak kehilangan pajak.
+    const percent = vatPercentOf(sourceLines)
+    setTaxPercent(percent)
+    setCustomVat(!vatChoices.some((choice) => choice.value === percent))
     setLines(sourceLines.map((line) => ({
       ...emptyLine(),
       item_id: line.item_id ?? '',
@@ -259,7 +267,7 @@ export function DocumentForm({
   const panels: IconTab[] = [
     { key: 'lines', label: 'Rincian Barang', icon: 'journal' },
     { key: 'info', label: 'Info', icon: 'empty' },
-    { key: 'tax', label: 'Pajak & Valas', icon: 'receipt' },
+    { key: 'tax', label: 'Mata uang', icon: 'currency' },
   ]
 
   return (
@@ -367,7 +375,6 @@ export function DocumentForm({
           )}
           {panel === 'tax' && (
             <div className="doc-grid">
-              <label className="doc-field">Tarif pajak dokumen (%)<input value={taxPercent} inputMode="decimal" onChange={(event) => touch(setTaxPercent)(event.target.value)} /></label>
               <label className="doc-field">Mata uang<input value={currency} maxLength={3} onChange={(event) => touch(setCurrency)(event.target.value.toUpperCase())} /></label>
               {currency !== 'IDR' && <>
                 <label className="doc-field">Kurs (Rp per {currency})<input value={rateNumerator} inputMode="numeric" onChange={(event) => touch(setRateNumerator)(event.target.value)} /></label>
@@ -389,7 +396,18 @@ export function DocumentForm({
           </span>
         </div>
         <div className="totals-row"><span>DPP</span><span>{formatMoney(base)}</span></div>
-        <div className="totals-row"><span>PPN ({taxPercent || 0}%)</span><span>{formatMoney(taxValue)}</span></div>
+        {(modules.vat || decimal(taxPercent) > 0) && (
+          <div className="totals-row">
+            <span className="flex items-center gap-2">
+              <select aria-label="Tarif PPN" value={customVat ? 'custom' : taxPercent} onChange={(event) => { const custom = event.target.value === 'custom'; setCustomVat(custom); touch(setTaxPercent)(custom ? '' : event.target.value) }}>
+                {vatChoices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+                <option value="custom">Tarif lain</option>
+              </select>
+              {customVat && <><input value={taxPercent} inputMode="decimal" aria-label="Tarif PPN (%)" onChange={(event) => touch(setTaxPercent)(event.target.value)} />%</>}
+            </span>
+            <span>{formatMoney(taxValue)}</span>
+          </div>
+        )}
         <div className="totals-row is-total"><span>Total</span><span>{currency === 'IDR' ? `Rp ${formatMoney(total)}` : `${currency} ${formatMoney(total, 2)}`}</span></div>
       </div>
 

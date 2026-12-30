@@ -99,6 +99,9 @@ export interface Contact {
   email: string | null
   phone: string | null
   tax_identifier: string | null
+  address: string | null
+  tax_id_type: 'NPWP' | 'NIK'
+  tax_branch_code: string | null
   external_reference: string | null
   is_active: boolean
 }
@@ -141,7 +144,7 @@ export interface AccountMapping {
   account_id: string
 }
 
-export interface LocalizationProfile { business_id: string; country_code: string; legal_name: string; tax_identifier: string | null; is_vat_registered: boolean; vat_registration_number: string | null; statutory_timezone: string }
+export interface LocalizationProfile { business_id: string; country_code: string; legal_name: string; tax_identifier: string | null; is_vat_registered: boolean; vat_registration_number: string | null; tax_branch_code: string | null; statutory_timezone: string }
 export interface StatutoryTaxPeriod { id: string; tax_type: string; period_start: string; period_end: string; output_tax_minor: number; input_tax_minor: number; withheld_minor: number; payable_minor: number; status: string }
 export interface PayrollRun { id: string; period_start: string; period_end: string; payment_date: string; gross_minor: number; employee_deductions_minor: number; employer_contributions_minor: number; net_minor: number; status: string }
 export interface ManufacturingOrder { id: string; order_number: string; product_reference: string; completion_date: string; quantity_minor: number; finished_goods_minor: number; status: string }

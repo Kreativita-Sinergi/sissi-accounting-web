@@ -30,6 +30,8 @@ export async function updateSettings(input: { timezone: string; fiscal_year_star
  */
 export async function postOpeningBalance(input: { transaction_date: string; description: string; lines: JournalLineInput[] }) { const { data } = await api.post<ApiEnvelope<unknown>>('/opening-balances', { ...input, lines: normalizeLines(input.lines) }); notifyLedgerChanged(); return data.data }
 
+export type OpeningBalance = { journal_id: string; journal_number: string; transaction_date: string; account_id: string; account_code: string; account_name: string; debit_minor: number; credit_minor: number }
+export async function listOpeningBalances() { const { data } = await api.get<ApiEnvelope<OpeningBalance[]>>('/opening-balances'); return data.data ?? [] }
 export async function getLocalization() { const { data } = await api.get<ApiEnvelope<LocalizationProfile>>('/localization/profile'); return data.data }
 export async function saveLocalization(input: Partial<LocalizationProfile>) { const { data } = await api.put<ApiEnvelope<LocalizationProfile>>('/localization/profile', input); return data.data }
 export async function listTaxPeriods() { const { data } = await api.get<ApiEnvelope<StatutoryTaxPeriod[]>>('/statutory/tax-periods'); return data.data }
@@ -53,7 +55,7 @@ export async function listContacts() {
   return data.data
 }
 
-export type ContactInput = { type: string; name: string; email?: string | null; phone?: string | null; tax_identifier?: string | null; external_reference?: string | null }
+export type ContactInput = { type: string; name: string; email?: string | null; phone?: string | null; tax_identifier?: string | null; address?: string | null; tax_id_type?: 'NPWP' | 'NIK'; tax_branch_code?: string | null; external_reference?: string | null }
 
 export async function createContact(input: ContactInput) {
   const { data } = await api.post<ApiEnvelope<Contact>>('/contacts', input)
@@ -104,10 +106,12 @@ export async function listBankAccounts() {
   return data.data
 }
 
-export type BankAccountInput = { account_id?: string; name: string; bank_name?: string | null; account_number?: string | null }
+export type BankAccountInput = { account_id?: string; account_code?: string; account_name?: string; name: string; bank_name?: string | null; account_number?: string | null }
 
 export async function createBankAccount(input: BankAccountInput) {
   const { data } = await api.post<ApiEnvelope<BankAccount>>('/bank-accounts', input)
+  // Rekening baru bisa sekaligus membuat akunnya di daftar akun.
+  notifyMasterChanged()
   return data.data
 }
 

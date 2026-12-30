@@ -1,76 +1,428 @@
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
-import { AxiosError } from 'axios'
-import { createContact, postOpeningBalance, saveLocalization, updateSettings } from '../api/accounting'
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContact, getLocalization, listBankAccounts, listOpeningBalances, postOpeningBalance, saveLocalization, updateSettings, type OpeningBalance } from '../api/accounting'
 import { createInvitation, saveOnboarding } from '../api/operations'
-import { Badge, Button, Card, MoneyInput, PageHeader, cx } from '../components/ui'
 import { AccountSelect } from '../components/AccountSelect'
+import { Icon, type IconName } from '../components/Icon'
+import { ConfirmDialog, messageOf } from '../components/Modal'
+import { Button, Card, MoneyInput, PageHeader, cx } from '../components/ui'
 import { toAccountOptions } from '../lib/accounts'
+import { openImport } from '../lib/importTarget'
 import type { PageKey } from '../lib/menu'
-import type { Account, AccountingSettings, ApiEnvelope } from '../types/accounting'
+import { formatDate, formatMinor, formatMoney } from '../lib/money'
+import { isDetailed, openingLines, summarizeOpening, usualOpeningRows, type OpeningRow } from '../lib/openingBalance'
+import { fiscalYearStart } from '../lib/period'
+import { useAccess } from '../lib/rbac'
+import { useLedgerRefresh, useMasterRefresh } from '../lib/refresh'
+import { notifyTaxChanged } from '../lib/taxModules'
+import { taxFeatures } from '../lib/taxOptions'
+import type { Account, AccountingSettings, LocalizationProfile } from '../types/accounting'
 import type { Onboarding } from '../types/operations'
 import { AccessPage } from './AccessPage'
-import { useAccess } from '../lib/rbac'
 
-const steps = [
-  ['company', 'Profil perusahaan', 'Legalitas dan identitas pajak'], ['books', 'Pengaturan buku', 'Periode fiskal dan zona waktu'],
-  ['business', 'Jenis usaha', 'Sesuaikan workflow yang dipakai'], ['coa', 'Daftar akun', 'Review struktur chart of accounts'],
-  ['opening', 'Saldo awal', 'Mulai dari posisi keuangan yang benar'], ['contacts', 'Kontak', 'Pelanggan atau supplier pertama'],
-  ['catalog', 'Produk dan gudang', 'Opsional untuk usaha berbasis barang'], ['controls', 'Kontrol dokumen', 'Penomoran, bank, dan pajak'],
-  ['team', 'Tim & hak akses', 'Atur izin setiap peran dan undang anggota'], ['review', 'Siap digunakan', 'Review kesiapan workspace'],
+type StepKey = 'company' | 'books' | 'business' | 'coa' | 'opening' | 'contacts' | 'catalog' | 'controls' | 'team' | 'review'
+
+const steps: Array<{ key: StepKey; title: string; intro: string }> = [
+  { key: 'company', title: 'Profil perusahaan', intro: 'Nama dan NPWP ini muncul di dokumen yang dicetak.' },
+  { key: 'books', title: 'Pengaturan buku', intro: 'Menentukan awal tahun buku dan zona waktu pencatatan.' },
+  { key: 'business', title: 'Jenis usaha dan fitur', intro: 'Pilih yang dipakai saja. Semuanya bisa diubah nanti.' },
+  { key: 'coa', title: 'Daftar akun', intro: 'Akun dasar sudah dibuatkan. Tambah akun sendiri bila perlu.' },
+  { key: 'opening', title: 'Saldo awal', intro: 'Isi saldo per tanggal mulai memakai aplikasi. Boleh sebagian dulu.' },
+  { key: 'contacts', title: 'Pelanggan dan pemasok', intro: 'Tambahkan satu per satu, atau impor sekaligus dari Excel.' },
+  { key: 'catalog', title: 'Barang dan gudang', intro: 'Diperlukan bila Anda menjual atau menyimpan barang.' },
+  { key: 'controls', title: 'Bank, pajak, dan nomor dokumen', intro: 'Pengaturan bawaan sudah bisa dipakai. Buka yang ingin disesuaikan.' },
+  { key: 'team', title: 'Tim dan hak akses', intro: 'Atur izin setiap peran, lalu undang anggota.' },
+  { key: 'review', title: 'Selesai', intro: 'Periksa ringkasannya sebelum mulai mencatat.' },
+]
+const features = [
+  ['SALES', 'Penjualan', 'Penawaran, faktur, dan piutang'], ['PURCHASING', 'Pembelian', 'Pesanan, faktur pemasok, dan utang'],
+  ['INVENTORY', 'Persediaan', 'Stok per gudang dan harga pokok'], ['PAYROLL', 'Penggajian', 'Jurnal gaji dan potongannya'],
+  ['MANUFACTURING', 'Manufaktur', 'Bahan baku menjadi barang jadi'], ['MULTI_CURRENCY', 'Mata uang asing', 'Faktur valas dan selisih kurs'],
 ] as const
-const workflowOptions = [['SALES','Penjualan'],['PURCHASING','Pembelian'],['INVENTORY','Persediaan'],['PAYROLL','Payroll'],['MANUFACTURING','Manufaktur'],['MULTI_CURRENCY','Multi-currency'],['TAX','Pajak Indonesia']] as const
+const businessTypes = { SERVICE: 'Jasa', RETAIL: 'Ritel', DISTRIBUTION: 'Distribusi', MANUFACTURING: 'Manufaktur', OTHER: 'Lainnya' }
+const months = Array.from({ length: 12 }, (_, index) => new Date(2026, index, 1).toLocaleDateString('id-ID', { month: 'long' }))
+const zones = [['Asia/Jakarta', 'WIB (Jakarta)'], ['Asia/Makassar', 'WITA (Makassar)'], ['Asia/Jayapura', 'WIT (Jayapura)']]
+/** Langkah yang isinya memang disimpan dari halaman ini. */
+const savedHere: StepKey[] = ['company', 'books', 'business', 'opening', 'contacts', 'team']
+const text = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 
+/**
+ * Persiapan awal. Simpan dan Lanjut sengaja dua tombol terpisah: Simpan
+ * menulis isian dan tetap di langkah ini, Lanjut hanya berpindah langkah.
+ */
 export function GetStartedPage({ onboarding, settings, accounts, onChanged, onNavigate, onNotice }: { onboarding: Onboarding; settings: AccountingSettings; accounts: Account[]; onChanged: (value: Onboarding) => void; onNavigate: (page: PageKey) => void; onNotice: (value: string) => void }) {
-  const { isSuperAdmin, roles } = useAccess()
-  const [draft, setDraft] = useState(onboarding); const [saving, setSaving] = useState(false); const [error, setError] = useState<string | null>(null)
-  useEffect(() => setDraft(onboarding), [onboarding])
-  const index = Math.max(0, Math.min(9, draft.current_step - 1)); const current = steps[index]; const progress = Math.round(((new Set([...draft.completed_steps, ...draft.skipped_steps])).size / steps.length) * 100)
-  const catalogNeeded = draft.enabled_workflows.some((v) => ['SALES','PURCHASING','INVENTORY','MANUFACTURING'].includes(v))
-  const openingEquity = accounts.find((a) => a.system_key === 'OPENING_BALANCE_EQUITY')
-  const resolved = useMemo(() => new Set([...draft.completed_steps, ...draft.skipped_steps]), [draft])
-  async function persist(next: Onboarding, message?: string) { setSaving(true); setError(null); try { const value = await saveOnboarding({ business_type: next.business_type, enabled_workflows: next.enabled_workflows, completed_steps: next.completed_steps, skipped_steps: next.skipped_steps, current_step: next.current_step, dismissed: Boolean(next.dismissed_at) }); setDraft(value); onChanged(value); if (message) onNotice(message); return value } catch (cause) { setError(apiError(cause)); throw cause } finally { setSaving(false) } }
-  function nextState(kind: 'complete' | 'skip') { const key = current[0]; const completed = draft.completed_steps.filter((v) => v !== key); const skipped = draft.skipped_steps.filter((v) => v !== key); (kind === 'complete' ? completed : skipped).push(key); return { ...draft, completed_steps: completed, skipped_steps: skipped, current_step: Math.min(10, index + 2) } }
-  async function complete(message?: string) { await persist(nextState('complete'), message) }
-  async function skip() { await persist(nextState('skip'), `${current[1]} dilewati. Bisa dilengkapi nanti.`) }
-  async function dismiss() { await persist({ ...draft, dismissed_at: new Date().toISOString() }, 'Checklist dipindahkan ke dashboard.'); onNavigate('company.dashboard') }
-  async function company(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const f = new FormData(e.currentTarget); await run(async () => { await saveLocalization({ country_code: 'ID', legal_name: String(f.get('legal_name')), tax_identifier: String(f.get('tax_identifier')) || null, is_vat_registered: f.get('is_vat_registered') === 'on', vat_registration_number: String(f.get('vat_registration_number')) || null, statutory_timezone: settings.timezone }); await complete('Profil perusahaan disimpan.') }) }
-  async function books(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const f = new FormData(e.currentTarget); await run(async () => { await updateSettings({ timezone: String(f.get('timezone')), fiscal_year_start_month: Number(f.get('fiscal_month')), enabled_modules: settings.enabled_modules }); await complete('Pengaturan buku diperbarui.') }) }
-  async function business(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const f = new FormData(e.currentTarget); const workflows = workflowOptions.filter(([key]) => f.get(key) === 'on').map(([key]) => key); await run(() => persist({ ...nextState('complete'), business_type: String(f.get('business_type')) as Onboarding['business_type'], enabled_workflows: workflows }, 'Workflow bisnis diaktifkan.')) }
-  /**
-   * Saldo awal boleh ditulis minus. Pembukuan tidak mengenal nominal negatif,
-   * jadi minus diterjemahkan menjadi posisi seberangnya: saldo kas −5.000.000
-   * pada posisi Debit sama artinya dengan 5.000.000 di posisi Kredit. Tanpa ini
-   * backend menolak dengan galat yang tidak menjelaskan apa pun.
-   */
-  const [openingAccountId, setOpeningAccountId] = useState('')
-  const [openingSide, setOpeningSide] = useState<'DEBIT' | 'CREDIT'>('DEBIT')
-  async function opening(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const f = new FormData(e.currentTarget); const target = String(f.get('account_id')); const raw = String(f.get('amount')).trim(); const negative = raw.startsWith('-'); const amount = negative ? raw.replace(/^-\s*/, '') : raw; const side = negative ? (String(f.get('side')) === 'DEBIT' ? 'CREDIT' : 'DEBIT') : String(f.get('side')); if (!openingEquity) { setError('Akun ekuitas saldo awal tidak tersedia.'); return } const lines = side === 'DEBIT' ? [{ account_id: target, description: 'Saldo awal', debit: amount, credit: '0' }, { account_id: openingEquity.id, description: 'Ekuitas saldo awal', debit: '0', credit: amount }] : [{ account_id: target, description: 'Saldo awal', debit: '0', credit: amount }, { account_id: openingEquity.id, description: 'Ekuitas saldo awal', debit: amount, credit: '0' }]; await run(async () => { await postOpeningBalance({ transaction_date: String(f.get('date')), description: 'Saldo awal onboarding', lines }); await complete('Saldo awal diposting.') }) }
-  async function contact(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const f = new FormData(e.currentTarget); await run(async () => { await createContact({ type: String(f.get('type')), name: String(f.get('name')) }); await complete('Kontak pertama dibuat.') }) }
-  async function invite(e: FormEvent<HTMLFormElement>) { e.preventDefault(); const f = new FormData(e.currentTarget); await run(async () => { await createInvitation({ email: String(f.get('email')), role_code: String(f.get('role')) }); await complete('Undangan tim dibuat.') }) }
-  async function finish() { const completed = Array.from(new Set([...draft.completed_steps, 'review'])); await run(async () => { const value = await persist({ ...draft, completed_steps: completed, current_step: 10 }, 'Setup selesai. Workspace siap digunakan.'); if (value.completed_at) onNavigate('company.dashboard') }) }
-  async function run(action: () => Promise<unknown>) { setError(null); try { await action() } catch { /* rendered by persist or interceptor */ } }
-  return <section><PageHeader eyebrow="GET STARTED" title="Siapkan Accounting dengan benar" description="Checklist adaptif membantu menyiapkan buku tanpa mewajibkan fitur kasir, outlet, atau inventory." action={<Button variant="ghost" onClick={() => void dismiss()}>Lanjut nanti</Button>} />
-    <div className="onboarding-progress"><div><span>Progres setup</span><strong>{progress}%</strong></div><div className="progress-track"><i style={{ width: `${progress}%` }} /></div><Badge tone={draft.completed_at ? 'success' : 'info'}>{draft.completed_at ? 'Selesai' : `Langkah ${index + 1} dari 10`}</Badge></div>
-    <div className="onboarding-layout"><aside className="panel onboarding-steps">{steps.map(([key, title], i) => <button key={key} className={cx(i === index && 'active', resolved.has(key) && 'resolved')} onClick={() => setDraft((v) => ({ ...v, current_step: i + 1 }))}><span>{resolved.has(key) ? '✓' : i + 1}</span><div><strong>{title}</strong><small>{draft.skipped_steps.includes(key) ? 'Dilewati' : draft.completed_steps.includes(key) ? 'Selesai' : i === index ? 'Sedang dikerjakan' : 'Belum selesai'}</small></div></button>)}</aside>
-      <Card className="onboarding-card"><div className="onboarding-card-head"><span>{String(index + 1).padStart(2, '0')}</span><div><p className="eyebrow">{current[1]}</p><h2>{current[2]}</h2></div></div>{error && <div className="auth-error">{error}</div>}
-        {current[0] === 'company' && <form className="setup-form" onSubmit={(e) => void company(e)}><label>Nama legal perusahaan<input name="legal_name" placeholder="PT Contoh Indonesia" required /></label><label>NPWP<input name="tax_identifier" placeholder="Opsional" /></label><label className="check-row"><input name="is_vat_registered" type="checkbox" />Perusahaan terdaftar sebagai PKP</label><label>Nomor pengukuhan PKP<input name="vat_registration_number" /></label><WizardActions saving={saving} onSkip={skip} /></form>}
-        {current[0] === 'books' && <form className="setup-form" onSubmit={(e) => void books(e)}><label>Zona waktu<input name="timezone" defaultValue={settings.timezone} required /></label><label>Awal tahun fiskal<select name="fiscal_month" defaultValue={settings.fiscal_year_start_month}>{Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>Bulan {i + 1}</option>)}</select></label><div className="setup-note">Mata uang fungsional saat ini <strong>{settings.currency_code}</strong>. Perubahan mata uang setelah transaksi harus melalui migrasi terkontrol.</div><WizardActions saving={saving} /></form>}
-        {current[0] === 'business' && <form className="setup-form" onSubmit={(e) => void business(e)}><label>Jenis usaha<select name="business_type" defaultValue={draft.business_type}><option value="SERVICE">Jasa</option><option value="RETAIL">Retail</option><option value="DISTRIBUTION">Distribusi</option><option value="MANUFACTURING">Manufaktur</option><option value="OTHER">Lainnya</option></select></label><fieldset><legend>Workflow yang dibutuhkan</legend><div className="workflow-grid">{workflowOptions.map(([key, label]) => <label className="workflow-option" key={key}><input type="checkbox" name={key} defaultChecked={draft.enabled_workflows.includes(key)} /><span><strong>{label}</strong><small>Bisa diubah kemudian</small></span></label>)}</div></fieldset><WizardActions saving={saving} /></form>}
-        {current[0] === 'coa' && <SetupChoice title={`${accounts.length} akun sudah tersedia`} text="Sissi Accounting telah menyiapkan chart of accounts generik. Review atau impor akun tambahan sebelum transaksi dimulai." primary="Tandai sudah direview" onPrimary={() => void complete('Daftar akun sudah direview.')} secondary="Buka daftar akun" onSecondary={() => onNavigate('gl.account')} saving={saving} />}
-        {current[0] === 'opening' && <form className="setup-form" onSubmit={(e) => void opening(e)}><div className="form-row"><label>Tanggal saldo<input type="date" name="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></label><div className="grid gap-1 text-[12px] font-semibold"><span>Akun</span><AccountSelect name="account_id" required value={openingAccountId} options={toAccountOptions(accounts.filter((a) => a.id !== openingEquity?.id))} placeholder="Pilih / ketik akun…" onChange={(pickedId) => { setOpeningAccountId(pickedId); const picked = accounts.find((a) => a.id === pickedId); if (picked) setOpeningSide(picked.normal_balance) }} /></div></div><div className="form-row"><label>Posisi<select name="side" value={openingSide} onChange={(event) => setOpeningSide(event.target.value as 'DEBIT' | 'CREDIT')}><option value="DEBIT">Debit</option><option value="CREDIT">Kredit</option></select><small>Terisi otomatis sesuai saldo normal akun: harta dan beban di Debit; utang, modal, dan pendapatan di Kredit.</small></label><label>Nominal<MoneyInput name="amount" allowNegative placeholder="Contoh: 5.000.000 atau -5.000.000" required /></label></div><div className="setup-note">Saldo akan diseimbangkan otomatis terhadap akun Ekuitas Saldo Awal. Saldo minus boleh ditulis dengan tanda minus — nilainya otomatis pindah ke posisi seberangnya, karena jurnal tidak mengenal nominal negatif.</div><WizardActions saving={saving} onSkip={skip} /></form>}
-        {current[0] === 'contacts' && <form className="setup-form" onSubmit={(e) => void contact(e)}><label>Nama pelanggan atau supplier<input name="name" required /></label><label>Tipe<select name="type"><option>CUSTOMER</option><option>SUPPLIER</option><option>BOTH</option></select></label><WizardActions saving={saving} onSkip={skip} /></form>}
-        {current[0] === 'catalog' && <SetupChoice title={catalogNeeded ? 'Siapkan master operasional' : 'Tidak wajib untuk jenis usaha ini'} text={catalogNeeded ? 'Tambahkan satuan, barang atau jasa, dan gudang dari halaman master data. Setelah itu kembali untuk melanjutkan.' : 'Workflow yang dipilih tidak memerlukan katalog atau gudang. Langkah ini aman dilewati.'} primary={catalogNeeded ? 'Tandai sudah disiapkan' : 'Lewati langkah'} onPrimary={() => void (catalogNeeded ? complete('Master produk ditandai siap.') : skip())} secondary={catalogNeeded ? 'Buka produk & gudang' : undefined} onSecondary={() => onNavigate('inventory.item')} saving={saving} />}
-        {current[0] === 'controls' && <SetupChoice title="Atur nomor, bank, pajak, dan approval" text="Konfigurasi yang dibutuhkan berbeda untuk setiap perusahaan. Buka kontrol organisasi untuk detail atau lanjutkan dengan default aman." primary="Gunakan default" onPrimary={() => void complete('Kontrol dasar siap digunakan.')} secondary="Buka kontrol organisasi" onSecondary={() => onNavigate('company.info')} saving={saving} />}
-        {current[0] === 'team' && <div className="space-y-6">
-          {isSuperAdmin ? <AccessPage embedded /> : <div className="setup-note">Hak akses peran diatur oleh pemilik organisasi.</div>}
-          <form className="setup-form" onSubmit={(e) => void invite(e)}><h3>Undang anggota tim</h3><label>Email anggota<input type="email" name="email" required /></label><label>Peran<select name="role" defaultValue="ACCOUNTANT" required>{roles.filter((role) => isSuperAdmin || !role.is_super_admin).map((role) => <option key={role.code} value={role.code}>{role.label}</option>)}</select></label><Button disabled={saving || roles.length === 0}>Undang & lanjutkan</Button></form>
-          <div className="setup-actions"><Button type="button" variant="ghost" disabled={saving} onClick={() => void skip()}>Lewati</Button><Button type="button" disabled={saving} onClick={() => void complete('Hak akses tim sudah ditinjau.')}>Lanjutkan tanpa undangan</Button></div>
-        </div>}
-        {current[0] === 'review' && <div className="setup-review"><div className="readiness-grid"><div><span>Jenis usaha</span><strong>{draft.business_type}</strong></div><div><span>Workflow aktif</span><strong>{draft.enabled_workflows.length}</strong></div><div><span>Akun tersedia</span><strong>{accounts.length}</strong></div><div><span>Langkah teratasi</span><strong>{resolved.size}/10</strong></div></div><div className="setup-note">Konfigurasi dapat diubah kapan saja. Transaksi yang telah diposting tetap mengikuti audit dan period lock.</div><Button disabled={saving} onClick={() => void finish()}>{saving ? 'Menyelesaikan…' : 'Selesaikan setup'}</Button></div>}
-      </Card></div>
-  </section>
+  const [step, setStep] = useState(() => Math.max(0, Math.min(steps.length - 1, onboarding.current_step - 1)))
+  const [dirty, setDirty] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState<number | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const current = steps[step]
+  const completed = onboarding.completed_steps
+  const resolved = useMemo(() => new Set([...onboarding.completed_steps, ...onboarding.skipped_steps]), [onboarding])
+  const markDirty = useCallback(() => setDirty(true), [])
+
+  async function persist(change: Partial<Onboarding>) {
+    const next = { ...onboarding, ...change }
+    const value = await saveOnboarding({
+      business_type: next.business_type, enabled_workflows: next.enabled_workflows, completed_steps: next.completed_steps,
+      skipped_steps: next.skipped_steps, current_step: next.current_step, dismissed: Boolean(next.dismissed_at),
+    })
+    onChanged(value)
+    return value
+  }
+
+  const marked = (key: StepKey, state: 'completed' | 'skipped') => ({
+    completed_steps: state === 'completed' ? [...completed.filter((value) => value !== key), key] : completed.filter((value) => value !== key),
+    skipped_steps: state === 'skipped' ? [...onboarding.skipped_steps.filter((value) => value !== key), key] : onboarding.skipped_steps.filter((value) => value !== key),
+  })
+
+  async function run(action: () => Promise<unknown>) {
+    setSaving(true); setError(null)
+    try { await action(); return true } catch (cause) { setError(messageOf(cause, 'Belum tersimpan. Isian Anda masih ada; coba lagi.')); return false } finally { setSaving(false) }
+  }
+
+  /** Simpan: tulis data langkah ini, tandai selesai, dan tetap di sini. */
+  async function save(action: () => Promise<Partial<Onboarding> | void>, message: string) {
+    return run(async () => {
+      const extra = await action()
+      await persist({ ...marked(current.key, 'completed'), current_step: step + 1, ...(extra ?? {}) })
+      setDirty(false)
+      onNotice(message)
+    })
+  }
+
+  function go(target: number) {
+    setError(null); setDirty(false); setLeaving(null); setStep(target)
+    requestAnimationFrame(() => heading.current?.focus())
+  }
+
+  /** Lanjut: tidak menulis isian. Langkah yang belum disimpan tercatat dilewati. */
+  async function next() {
+    const target = step + 1
+    const state = resolved.has(current.key) ? {} : marked(current.key, savedHere.includes(current.key) ? 'skipped' : 'completed')
+    if (await run(() => persist({ ...state, current_step: target + 1 }))) go(target)
+  }
+
+  function request(target: number) {
+    if (target === step) return
+    if (dirty) { setLeaving(target); return }
+    if (target === step + 1) void next()
+    else go(target)
+  }
+
+  async function finish() {
+    // Langkah yang belum pernah dibuka ikut ditandai dilewati, supaya tombol
+    // ini selalu benar-benar menyelesaikan persiapan.
+    const untouched = steps.map((value) => value.key).filter((key) => key !== 'review' && !resolved.has(key))
+    if (await run(() => persist({ completed_steps: [...new Set([...completed, 'review'])], skipped_steps: [...onboarding.skipped_steps.filter((key) => key !== 'review'), ...untouched], current_step: steps.length }))) {
+      onNotice('Persiapan selesai. Anda bisa mulai mencatat transaksi.')
+      onNavigate('company.dashboard')
+    }
+  }
+
+  async function dismiss() {
+    if (await run(() => persist({ dismissed_at: new Date().toISOString(), current_step: step + 1 }))) onNavigate('company.dashboard')
+  }
+
+  const shared: StepProps = { saving, saved: completed.includes(current.key), dirty, markDirty, save, setError, onNavigate }
+  const content: Record<StepKey, () => ReactNode> = {
+    company: () => <CompanyStep {...shared} timezone={settings.timezone} />,
+    books: () => <BooksStep {...shared} settings={settings} />,
+    business: () => <BusinessStep key={onboarding.enabled_workflows.join()} {...shared} onboarding={onboarding} />,
+    coa: () => <LinkStep items={[
+      { icon: 'accounts', title: `${accounts.length} akun siap dipakai`, text: 'Lihat, ubah nama, atau tambah akun dengan nomor sendiri.', action: 'Buka daftar akun', onOpen: () => onNavigate('gl.account') },
+      { icon: 'sheet', title: 'Punya daftar akun sendiri?', text: 'Unduh template, tempel nomor dan nama akun Anda, lalu unggah.', action: 'Impor akun dari Excel', onOpen: () => openImport('accounts') },
+    ]} />,
+    opening: () => <OpeningStep {...shared} accounts={accounts} scale={settings.currency_scale} fiscalMonth={settings.fiscal_year_start_month} />,
+    contacts: () => <ContactStep {...shared} />,
+    catalog: () => <LinkStep items={[
+      { icon: 'boxes', title: 'Barang dan jasa', text: 'Buat satuan lebih dulu, lalu barangnya.', action: 'Buka barang dan jasa', onOpen: () => onNavigate('inventory.item') },
+      { icon: 'sheet', title: 'Sudah punya daftar barang?', text: 'Isi kode, nama, dan satuan di template Excel.', action: 'Impor barang dari Excel', onOpen: () => openImport('items') },
+    ]} />,
+    controls: () => <ControlsStep onNavigate={onNavigate} />,
+    team: () => <TeamStep {...shared} />,
+    review: () => (
+      <dl className="setup-summary">
+        <div><dt>Jenis usaha</dt><dd>{businessTypes[onboarding.business_type]}</dd></div>
+        <div><dt>Fitur aktif</dt><dd>{[...features.map(([key, label]) => [key, label] as const), ...taxFeatures.map((feature) => [feature.workflow, feature.title] as const)].filter(([key]) => onboarding.enabled_workflows.includes(key)).map(([, label]) => label).join(', ') || 'Pembukuan dasar'}</dd></div>
+        <div><dt>Akun tersedia</dt><dd>{accounts.length}</dd></div>
+        <div><dt>Belum diisi</dt><dd>{steps.filter((value) => value.key !== 'review' && !completed.includes(value.key)).map((value) => value.title).join(', ') || 'Semua sudah lengkap'}</dd></div>
+      </dl>
+    ),
+  }
+
+  return (
+    <section>
+      <PageHeader title="Persiapan awal" description="Simpan mencatat isian Anda. Lanjut hanya berpindah langkah, jadi setiap langkah boleh dilengkapi belakangan." action={<Button variant="ghost" disabled={saving} onClick={() => void dismiss()}>Kerjakan nanti</Button>} />
+      <div className="onboarding-layout">
+        <nav className="panel onboarding-steps" aria-label="Langkah persiapan">
+          {steps.map((value, index) => {
+            const done = completed.includes(value.key)
+            return (
+              <button key={value.key} type="button" className={cx(index === step && 'active', done && 'resolved')} aria-current={index === step ? 'step' : undefined} disabled={saving} onClick={() => request(index)}>
+                <span>{done ? <Icon name="check" className="size-3.5" /> : index + 1}</span>
+                <div><strong>{value.title}</strong><small>{done ? 'Selesai' : value.key === 'review' ? 'Ringkasan' : onboarding.skipped_steps.includes(value.key) ? 'Dilewati' : 'Belum diisi'}</small></div>
+              </button>
+            )
+          })}
+        </nav>
+        <Card className="onboarding-card">
+          <header className="onboarding-card-head">
+            <p>Langkah {step + 1} dari {steps.length}</p>
+            <h2 ref={heading} tabIndex={-1}>{current.title}</h2>
+            <p>{current.intro}</p>
+          </header>
+          {error && <div className="notice is-error" role="alert"><Icon name="warning" /><div><p>{error}</p></div></div>}
+          <div key={current.key}>{content[current.key]()}</div>
+          <footer className="setup-nav">
+            {step > 0 && <Button type="button" variant="ghost" disabled={saving} onClick={() => request(step - 1)}>Kembali</Button>}
+            {current.key === 'review'
+              ? <Button type="button" disabled={saving} onClick={() => void finish()}>{saving ? 'Menyelesaikan…' : 'Selesaikan persiapan'}</Button>
+              : <Button type="button" variant={dirty ? 'secondary' : 'primary'} disabled={saving} onClick={() => request(step + 1)}>Lanjut</Button>}
+          </footer>
+        </Card>
+      </div>
+      <ConfirmDialog
+        open={leaving !== null}
+        title="Isian belum disimpan"
+        description="Kalau pindah langkah sekarang, isian di halaman ini hilang. Pilih Batal lalu Simpan bila ingin mencatatnya."
+        confirmLabel="Pindah tanpa menyimpan"
+        busy={saving}
+        onClose={() => setLeaving(null)}
+        onConfirm={() => { const target = leaving!; if (target === step + 1) void next(); else go(target) }}
+      />
+    </section>
+  )
 }
 
-function WizardActions({ saving, onSkip }: { saving: boolean; onSkip?: () => Promise<void> }) { return <div className="setup-actions">{onSkip && <Button type="button" variant="ghost" onClick={() => void onSkip()}>Lewati</Button>}<Button disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan & lanjutkan'}</Button></div> }
-function SetupChoice({ title, text, primary, secondary, onPrimary, onSecondary, saving }: { title: string; text: string; primary: string; secondary?: string; onPrimary: () => void; onSecondary?: () => void; saving: boolean }) { return <div className="setup-choice"><div className="empty-icon">✓</div><h3>{title}</h3><p>{text}</p><div className="setup-actions">{secondary && <Button variant="secondary" onClick={onSecondary}>{secondary}</Button>}<Button disabled={saving} onClick={onPrimary}>{primary}</Button></div></div> }
-function apiError(cause: unknown) { if (cause instanceof AxiosError) { const body = cause.response?.data as ApiEnvelope<unknown> | undefined; return body?.message || body?.error?.details || 'Setup belum berhasil disimpan.' } return 'Setup belum berhasil disimpan.' }
+type StepProps = {
+  saving: boolean
+  saved: boolean
+  dirty: boolean
+  markDirty: () => void
+  save: (action: () => Promise<Partial<Onboarding> | void>, message: string) => Promise<boolean>
+  setError: (message: string | null) => void
+  onNavigate: (page: PageKey) => void
+}
+
+function SaveBar({ saving, saved, dirty, label, children }: { saving: boolean; saved: boolean; dirty: boolean; label: string; children?: ReactNode }) {
+  return (
+    <div className="setup-actions">
+      <span className="save-state" role="status">{saved && !dirty && <><Icon name="check" className="size-4" /> Tersimpan</>}</span>
+      {children}
+      <Button variant={dirty ? 'primary' : 'secondary'} disabled={saving}>{saving ? 'Menyimpan…' : label}</Button>
+    </div>
+  )
+}
+
+function CompanyStep({ timezone, save, markDirty, ...state }: StepProps & { timezone: string }) {
+  const [profile, setProfile] = useState<LocalizationProfile | null>(null)
+  const [vat, setVat] = useState(false)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    void getLocalization().catch(() => null).then((value) => {
+      if (cancelled) return
+      setProfile(value); setVat(value?.is_vat_registered ?? false); setReady(true)
+    })
+    return () => { cancelled = true }
+  }, [])
+  if (!ready) return <div className="loading" role="status">Memuat profil…</div>
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    void save(async () => {
+      await saveLocalization({
+        country_code: 'ID', legal_name: text(form, 'legal_name'), tax_identifier: text(form, 'tax_identifier') || null,
+        is_vat_registered: vat, vat_registration_number: vat ? text(form, 'vat_registration_number') || null : null, statutory_timezone: timezone,
+      })
+    }, 'Profil perusahaan disimpan.')
+  }
+  return (
+    <form className="setup-form" onSubmit={submit} onChange={markDirty}>
+      <label>Nama perusahaan<input name="legal_name" defaultValue={profile?.legal_name ?? ''} placeholder="PT Contoh Indonesia" autoComplete="organization" required /></label>
+      <label>NPWP (opsional)<input name="tax_identifier" className="mono" inputMode="numeric" defaultValue={profile?.tax_identifier ?? ''} /></label>
+      <label className="check-row"><input type="checkbox" checked={vat} onChange={(event) => setVat(event.target.checked)} /><span>Perusahaan sudah dikukuhkan sebagai PKP</span></label>
+      {vat && <label>Nomor pengukuhan PKP (opsional)<input name="vat_registration_number" defaultValue={profile?.vat_registration_number ?? ''} /></label>}
+      <SaveBar {...state} label="Simpan profil" />
+    </form>
+  )
+}
+
+function BooksStep({ settings, save, markDirty, ...state }: StepProps & { settings: AccountingSettings }) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    void save(async () => { await updateSettings({ timezone: text(form, 'timezone'), fiscal_year_start_month: Number(form.get('fiscal_month')), enabled_modules: settings.enabled_modules }) }, 'Pengaturan buku disimpan.')
+  }
+  const known = zones.some(([value]) => value === settings.timezone)
+  return (
+    <form className="setup-form" onSubmit={submit} onChange={markDirty}>
+      <div className="form-row">
+        <label>Awal tahun buku<select name="fiscal_month" defaultValue={settings.fiscal_year_start_month}>{months.map((month, index) => <option key={month} value={index + 1}>{month}</option>)}</select></label>
+        <label>Zona waktu<select name="timezone" defaultValue={settings.timezone}>{!known && <option value={settings.timezone}>{settings.timezone}</option>}{zones.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      </div>
+      <p className="setup-note">Pembukuan memakai mata uang <strong>{settings.currency_code}</strong>.</p>
+      <SaveBar {...state} label="Simpan pengaturan" />
+    </form>
+  )
+}
+
+function BusinessStep({ onboarding, save, markDirty, ...state }: StepProps & { onboarding: Onboarding }) {
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const all = [...features.map(([key]) => key as string), ...taxFeatures.map((feature) => feature.workflow)]
+    void save(
+      async () => ({ business_type: text(form, 'business_type') as Onboarding['business_type'], enabled_workflows: all.filter((key) => form.get(key) === 'on') }),
+      'Fitur yang dipilih sudah aktif.',
+    ).then((ok) => { if (ok) notifyTaxChanged() })
+  }
+  const option = (key: string, title: string, description: string) => (
+    <label className="workflow-option" key={key}><input type="checkbox" name={key} defaultChecked={onboarding.enabled_workflows.includes(key)} /><span><strong>{title}</strong><small>{description}</small></span></label>
+  )
+  return (
+    <form className="setup-form" onSubmit={submit} onChange={markDirty}>
+      <label>Jenis usaha<select name="business_type" defaultValue={onboarding.business_type}>{Object.entries(businessTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <fieldset><legend>Fitur yang dipakai</legend><div className="workflow-grid">{features.map(([key, title, description]) => option(key, title, description))}</div></fieldset>
+      <fieldset><legend>Pajak</legend><div className="workflow-grid is-single">{taxFeatures.map((feature) => option(feature.workflow, feature.title, feature.description))}</div></fieldset>
+      <SaveBar {...state} label="Simpan pilihan" />
+    </form>
+  )
+}
+
+function OpeningStep({ accounts, scale, fiscalMonth, save, markDirty, setError, ...state }: StepProps & { accounts: Account[]; scale: number; fiscalMonth: number }) {
+  const equity = accounts.find((account) => account.system_key === 'OPENING_BALANCE_EQUITY')
+  const [date, setDate] = useState(() => fiscalYearStart(fiscalMonth))
+  const [rows, setRows] = useState<OpeningRow[]>(() => usualOpeningRows(accounts))
+  const [posted, setPosted] = useState<OpeningBalance[]>([])
+  const nextKey = useRef(100)
+  const load = useCallback(() => { void listOpeningBalances().then(setPosted).catch(() => setPosted([])) }, [])
+  useEffect(load, [load])
+  useLedgerRefresh(load)
+
+  const options = useMemo(() => toAccountOptions(accounts.filter((account) => account.id !== equity?.id)), [accounts, equity])
+  const summary = summarizeOpening(rows)
+  const amount = (value: number) => formatMoney(value, scale)
+  const change = (key: number, patch: Partial<OpeningRow>) => { markDirty(); setRows((current) => current.map((row) => row.key === key ? { ...row, ...patch } : row)) }
+  const pick = (key: number, accountId: string) => change(key, { accountId, side: accounts.find((account) => account.id === accountId)?.normal_balance ?? 'DEBIT' })
+  const detailedRow = rows.find((row) => Number(row.amount) && isDetailed(accounts.find((account) => account.id === row.accountId)))
+  const repeated = rows.filter((row) => Number(row.amount)).map((row) => posted.find((line) => line.account_id === row.accountId)).filter((line) => line !== undefined)
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (summary.error) { setError(summary.error); return }
+    if (!equity) { setError('Akun Saldo Awal tidak aktif. Aktifkan kembali di Daftar Akun, lalu simpan lagi.'); return }
+    void save(async () => { await postOpeningBalance({ transaction_date: date, description: 'Saldo awal', lines: openingLines(rows, equity.id) }) }, `Saldo awal ${summary.filled} akun disimpan.`)
+      .then((ok) => { if (ok) setRows(usualOpeningRows(accounts)) })
+  }
+
+  return (
+    <form className="setup-form" onSubmit={submit}>
+      <div className="opening-top">
+        <label>Saldo per tanggal<input type="date" value={date} required onChange={(event) => { markDirty(); setDate(event.target.value) }} /></label>
+        <Button type="button" variant="secondary" icon="sheet" onClick={() => openImport('opening-balances')}>Isi lewat Excel</Button>
+      </div>
+
+      {posted.length > 0 && (
+        <details className="form-more">
+          <summary>{posted.length} saldo sudah tersimpan</summary>
+          <ul className="opening-posted">{posted.map((line) => (
+            <li key={`${line.journal_id}-${line.account_id}`}><span><span className="mono">{line.account_code}</span> · {line.account_name}</span><span>{formatDate(line.transaction_date)}</span><strong className="mono">{line.debit_minor ? `Debit ${formatMinor(line.debit_minor, scale)}` : `Kredit ${formatMinor(line.credit_minor, scale)}`}</strong></li>
+          ))}</ul>
+          <p className="field-hint">Salah isi? Batalkan jurnalnya di <button type="button" className="link-button" onClick={() => state.onNavigate('gl.journal')}>Jurnal Umum</button>, lalu isi ulang di sini.</p>
+        </details>
+      )}
+
+      <div className="opening-grid" role="group" aria-label="Saldo per akun">
+        <div className="opening-head" aria-hidden="true"><span>Akun</span><span>Posisi</span><span className="number">Saldo</span><span /></div>
+        {rows.map((row, index) => (
+          <div className="opening-row" key={row.key}>
+            <AccountSelect value={row.accountId} options={options} placeholder="Pilih akun" ariaLabel={`Akun baris ${index + 1}`} onChange={(value) => pick(row.key, value)} />
+            <select value={row.side} aria-label={`Posisi baris ${index + 1}`} onChange={(event) => change(row.key, { side: event.target.value as OpeningRow['side'] })}><option value="DEBIT">Debit</option><option value="CREDIT">Kredit</option></select>
+            <MoneyInput className="number mono" allowNegative value={row.amount} placeholder="0" aria-label={`Saldo baris ${index + 1}`} onChange={(value) => change(row.key, { amount: value })} />
+            <button type="button" className="line-remove" aria-label={`Hapus baris ${index + 1}`} onClick={() => { markDirty(); setRows((current) => current.filter((item) => item.key !== row.key)) }}><Icon name="close" className="size-4" /></button>
+          </div>
+        ))}
+        <button type="button" className="link-button opening-add" onClick={() => { nextKey.current += 1; const key = nextKey.current; setRows((current) => [...current, { key, accountId: '', side: 'DEBIT', amount: '' }]) }}>Tambah akun</button>
+      </div>
+
+      <dl className="opening-totals">
+        <div><dt>Debit</dt><dd className="mono">{amount(summary.debit)}</dd></div>
+        <div><dt>Kredit</dt><dd className="mono">{amount(summary.credit)}</dd></div>
+        <div><dt>{equity ? `Selisih ke ${equity.code} · ${equity.name}` : 'Selisih'}</dt><dd className="mono">{amount(Math.abs(summary.difference))}</dd></div>
+      </dl>
+      {repeated.length > 0 && <p className="field-hint is-warning" role="status">{repeated.map((line) => `${line.account_code} · ${line.account_name}`).join(', ')} sudah punya saldo awal. Menyimpan lagi akan menambah saldonya.</p>}
+      {detailedRow && <p className="field-hint is-warning" role="status">Saldo piutang, utang, dan persediaan di sini masuk ke buku besar saja. Rincian per faktur atau per barang tidak ikut terbentuk.</p>}
+      <SaveBar {...state} label="Simpan saldo awal" />
+    </form>
+  )
+}
+
+function ContactStep({ save, markDirty, ...state }: StepProps) {
+  const [added, setAdded] = useState<string[]>([])
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const element = event.currentTarget
+    const form = new FormData(element)
+    const name = text(form, 'name')
+    void save(async () => { await createContact({ type: text(form, 'type'), name, phone: text(form, 'phone') || null }) }, `${name} ditambahkan.`)
+      .then((ok) => { if (!ok) return; setAdded((current) => [...current, name]); element.reset(); element.querySelector('input')?.focus() })
+  }
+  return (
+    <form className="setup-form" onSubmit={submit} onChange={markDirty}>
+      <div className="form-row">
+        <label>Nama<input name="name" required autoComplete="off" /></label>
+        <label>Sebagai<select name="type"><option value="CUSTOMER">Pelanggan</option><option value="SUPPLIER">Pemasok</option><option value="BOTH">Pelanggan dan pemasok</option></select></label>
+      </div>
+      <label>Telepon (opsional)<input name="phone" type="tel" autoComplete="off" /></label>
+      {added.length > 0 && <p className="field-hint">Ditambahkan: {added.join(', ')}.</p>}
+      <SaveBar {...state} saved={false} label="Simpan kontak"><Button type="button" variant="ghost" icon="sheet" onClick={() => openImport('contacts')}>Impor dari Excel</Button></SaveBar>
+    </form>
+  )
+}
+
+function ControlsStep({ onNavigate }: { onNavigate: (page: PageKey) => void }) {
+  const [banks, setBanks] = useState<number | null>(null)
+  const load = useCallback(() => { void listBankAccounts().then((rows) => setBanks((rows ?? []).length)).catch(() => setBanks(null)) }, [])
+  useEffect(load, [load])
+  useMasterRefresh(load)
+  return <LinkStep items={[
+    { icon: 'bankAdd', title: banks ? `${banks} rekening bank terdaftar` : 'Rekening bank', text: 'Tambahkan semua rekening perusahaan. Setiap rekening mendapat akun sendiri.', action: banks ? 'Kelola rekening' : 'Tambah rekening', onOpen: () => onNavigate('cash.account') },
+    { icon: 'taxes', title: 'Pajak', text: 'Nyalakan PPN, PPh Potong/Pungut, atau Rekonsiliasi Fiskal sesuai kebutuhan.', action: 'Atur pajak', onOpen: () => onNavigate('tax.indonesia') },
+    { icon: 'journal', title: 'Nomor dokumen', text: 'Format nomor faktur, pesanan, dan dokumen lain.', action: 'Atur penomoran', onOpen: () => onNavigate('settings.numbering') },
+  ]} />
+}
+
+function TeamStep({ save, markDirty, ...state }: StepProps) {
+  const { isSuperAdmin, roles } = useAccess()
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const element = event.currentTarget
+    const form = new FormData(element)
+    void save(async () => { await createInvitation({ email: text(form, 'email'), role_code: text(form, 'role') }) }, `Undangan untuk ${text(form, 'email')} dibuat.`).then((ok) => { if (ok) element.reset() })
+  }
+  return (
+    <div className="stack">
+      <form className="setup-form" onSubmit={submit} onChange={markDirty}>
+        <div className="form-row">
+          <label>Email anggota<input type="email" name="email" required autoComplete="off" /></label>
+          <label>Peran<select name="role" defaultValue="ACCOUNTANT" required>{roles.filter((role) => isSuperAdmin || !role.is_super_admin).map((role) => <option key={role.code} value={role.code}>{role.label}</option>)}</select></label>
+        </div>
+        <SaveBar {...state} saving={state.saving || roles.length === 0} saved={false} label="Undang anggota" />
+      </form>
+      {isSuperAdmin ? <AccessPage embedded /> : <p className="setup-note">Hak akses setiap peran diatur oleh pemilik organisasi.</p>}
+    </div>
+  )
+}
+
+function LinkStep({ items }: { items: Array<{ icon: IconName; title: string; text: string; action: string; onOpen: () => void }> }) {
+  return (
+    <ul className="setup-links">
+      {items.map((item) => (
+        <li key={item.title}><Icon name={item.icon} /><div><strong>{item.title}</strong><p>{item.text}</p></div><Button type="button" variant="secondary" onClick={item.onOpen}>{item.action}</Button></li>
+      ))}
+    </ul>
+  )
+}

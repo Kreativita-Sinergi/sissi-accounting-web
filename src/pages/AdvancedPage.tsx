@@ -8,8 +8,13 @@ import type { Account, AccountMapping, BankAccount } from '../types/accounting'
 import { Button, PageHeader } from '../components/ui'
 import { AddButton, DataTable, StatusPill, TablePanel, type Column } from '../components/DataTable'
 import { ConfirmDialog, FormModal, messageOf, useConfirm } from '../components/Modal'
+import { BankAccountFields } from '../components/BankAccountFields'
 
-export function AdvancedPage({ accounts, onNotice }: { accounts: Account[]; onNotice: (value: string) => void }) {
+/**
+ * `focus="bank"` dipakai menu Akun Kas & Bank: hanya daftar rekening, tanpa
+ * dimensi dan pemetaan yang tidak ada hubungannya dengan menambah rekening.
+ */
+export function AdvancedPage({ accounts, focus, onNotice }: { accounts: Account[]; focus?: 'bank'; onNotice: (value: string) => void }) {
   const [banks, setBanks] = useState<BankAccount[]>([])
   const [dimensions, setDimensions] = useState<Dimension[]>([])
   const [mappings, setMappings] = useState<AccountMapping[]>([])
@@ -48,7 +53,6 @@ export function AdvancedPage({ accounts, onNotice }: { accounts: Account[]; onNo
     }
   }
 
-  const cashAccounts = accounts.filter((account) => account.type === 'ASSET')
   const editingBank = bankEditor?.bank ?? null
   const editingDimension = dimensionEditor?.dimension ?? null
   const accountLabel = (id: string) => { const account = accounts.find((candidate) => candidate.id === id); return account ? `${account.code} · ${account.name}` : id.slice(0, 8) }
@@ -56,7 +60,7 @@ export function AdvancedPage({ accounts, onNotice }: { accounts: Account[]; onNo
   const bankColumns: Array<Column<BankAccount>> = [
     { header: 'Rekening', cell: (bank) => <><strong>{bank.name}</strong><small className="block">{bank.bank_name ?? 'Bank belum diisi'}</small></> },
     { header: 'Nomor', className: 'mono', cell: (bank) => bank.account_number ?? '—' },
-    { header: 'Akun COA', className: 'mono', cell: (bank) => accountLabel(bank.account_id) },
+    { header: 'Akun', className: 'mono', cell: (bank) => accountLabel(bank.account_id) },
     { header: 'Mata uang', cell: (bank) => bank.currency_code },
     { header: 'Status', cell: (bank) => <StatusPill active={bank.is_active} /> },
   ]
@@ -75,30 +79,29 @@ export function AdvancedPage({ accounts, onNotice }: { accounts: Account[]; onNo
 
   return (
     <section>
-      <PageHeader
-        eyebrow="ADVANCED & DATA"
-        title="Kas, dimensi, dan portabilitas data"
-        description="Bank register, mapping sumber, dimensi analitik, serta ekspor data accountant."
-        action={<div className="page-actions">
-          <Button variant="secondary" icon="download" onClick={() => void downloadExport('accounts')}>Export COA</Button>
-          <AddButton onClick={() => { setBankEditor({ bank: null }); setFormError(null) }} disabled={cashAccounts.length === 0} title={cashAccounts.length === 0 ? 'Buat akun COA bertipe aset lebih dulu' : undefined}>Rekening bank</AddButton>
-        </div>}
-      />
+      {focus === 'bank'
+        ? <PageHeader title="Akun kas & bank" description="Tambahkan setiap rekening perusahaan. Satu rekening punya satu akun sendiri, sehingga saldo dan rekonsiliasinya terpisah." />
+        : <PageHeader
+            title="Kas, dimensi, dan portabilitas data"
+            description="Rekening bank, pemetaan akun, dan dimensi untuk membelah laporan."
+            action={<Button variant="secondary" icon="download" onClick={() => void downloadExport('accounts')}>Ekspor daftar akun</Button>}
+          />}
 
       <TablePanel
-        title="Bank register"
-        description="Akun kas dan bank operasional."
+        title="Rekening bank"
+        description="Boleh lebih dari satu, termasuk beberapa rekening di bank yang sama."
         badge={`${banks.length} rekening`}
         badgeTone="info"
         className="!mt-0"
-        action={<AddButton onClick={() => { setBankEditor({ bank: null }); setFormError(null) }} disabled={cashAccounts.length === 0}>Rekening bank</AddButton>}
+        action={<AddButton onClick={() => { setBankEditor({ bank: null }); setFormError(null) }}>Rekening bank</AddButton>}
       >
         <DataTable
           columns={bankColumns}
           rows={banks}
           keyOf={(bank) => bank.id}
           loading={loading}
-          empty="Belum ada akun bank."
+          emptyIcon="bankAdd"
+          empty="Belum ada rekening. Tambahkan rekening pertama lewat tombol di atas."
           rowActions={[
             { label: 'Ubah', icon: 'edit', onSelect: (bank) => { setBankEditor({ bank }); setFormError(null) } },
             { label: (bank) => bank.is_active ? 'Nonaktifkan' : 'Aktifkan', icon: 'power', onSelect: bankStatus.open },
@@ -107,7 +110,7 @@ export function AdvancedPage({ accounts, onNotice }: { accounts: Account[]; onNo
         />
       </TablePanel>
 
-      <div className="split-grid mt-4.5">
+      {focus !== 'bank' && <div className="split-grid mt-4.5">
         <TablePanel
           title="Dimensi laporan"
           description="Dimensi analitik untuk membelah laporan."
@@ -137,16 +140,15 @@ export function AdvancedPage({ accounts, onNotice }: { accounts: Account[]; onNo
         >
           <DataTable columns={mappingColumns} rows={mappings} keyOf={(mapping) => mapping.id} loading={loading} empty="Belum ada mapping sumber." />
         </TablePanel>
-      </div>
+      </div>}
 
       {/* ---- Bank account modal ---- */}
       <FormModal
         open={bankEditor !== null}
         formKey={editingBank?.id ?? 'new-bank'}
         size="sm"
-        eyebrow="REKENING BANK"
         title={editingBank ? `Ubah rekening ${editingBank.name}` : 'Rekening bank baru'}
-        description={editingBank ? 'Akun COA rekening tidak dapat diubah karena sudah menjadi acuan mutasi dan rekonsiliasi.' : 'Rekening ini menjadi bank register untuk impor mutasi dan rekonsiliasi.'}
+        description={editingBank ? 'Akunnya tidak dapat diganti karena menjadi acuan mutasi dan rekonsiliasi.' : 'Akunnya di daftar akun dibuatkan sekaligus.'}
         submitLabel={editingBank ? 'Simpan perubahan' : 'Tambah rekening'}
         busy={saving}
         error={formError}
@@ -158,25 +160,18 @@ export function AdvancedPage({ accounts, onNotice }: { accounts: Account[]; onNo
               bank_name: String(values.get('bank_name') || '') || null,
               account_number: String(values.get('account_number') || '') || null,
             }
-            return editingBank ? updateBankAccount(editingBank.id, input) : createBankAccount({ ...input, account_id: String(values.get('account_id')) })
+            return editingBank ? updateBankAccount(editingBank.id, input) : createBankAccount({
+              ...input,
+              account_id: String(values.get('account_id') || '') || undefined,
+              account_code: String(values.get('account_code') || '') || undefined,
+              account_name: String(values.get('account_name') || '') || undefined,
+            })
           },
           editingBank ? 'Rekening bank berhasil diperbarui.' : 'Rekening bank berhasil dibuat.',
           () => setBankEditor(null),
         )}
       >
-        <label>Nama rekening<input name="name" placeholder="BCA Operasional" defaultValue={editingBank?.name} required /></label>
-        <div className="form-row">
-          <label>Nama bank<input name="bank_name" placeholder="Bank Central Asia" defaultValue={editingBank?.bank_name ?? ''} /></label>
-          <label>Nomor rekening<input name="account_number" inputMode="numeric" defaultValue={editingBank?.account_number ?? ''} /></label>
-        </div>
-        {!editingBank && (
-          <label>Akun COA
-            <select name="account_id" required>
-              <option value="">Pilih akun</option>
-              {cashAccounts.map((account) => <option value={account.id} key={account.id}>{account.code} · {account.name}</option>)}
-            </select>
-          </label>
-        )}
+        <BankAccountFields accounts={accounts} banks={banks} editing={editingBank} />
       </FormModal>
 
       {/* ---- Dimension modal ---- */}

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { getLocalization, saveLocalization } from '../api/accounting'
 import type { IdentityProfile } from '../api/auth'
+import { downloadAllData } from '../api/imports'
 import { getCompanyProfile, saveCompanyProfile } from '../api/operations'
 import { Badge, Button, PageHeader } from '../components/ui'
 import { messageOf } from '../components/Modal'
@@ -14,6 +15,7 @@ const emptyLocalization = (businessId: string): LocalizationProfile => ({
   tax_identifier: null,
   is_vat_registered: false,
   vat_registration_number: null,
+  tax_branch_code: null,
   statutory_timezone: 'Asia/Jakarta',
 })
 
@@ -117,6 +119,32 @@ export function CompanyInfoPage({ profile, onNotice }: { profile: IdentityProfil
           <div className="company-form-actions"><Button disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan informasi perusahaan'}</Button></div>
         </form>
       )}
+      <AllDataExport profile={profile} onNotice={onNotice} />
     </section>
+  )
+}
+
+/** Data milik pengguna; tombolnya tidak bergantung pada masa langganan. */
+function AllDataExport({ profile, onNotice }: { profile: IdentityProfile; onNotice: (value: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const owner = profile.role_code.toUpperCase() === 'OWNER'
+
+  async function download() {
+    setBusy(true); setError(null)
+    try {
+      await downloadAllData()
+      onNotice('Semua data pembukuan diunduh.')
+    } catch (caught) { setError(messageOf(caught, 'Data belum bisa diunduh. Coba lagi.')) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="panel company-form-section data-export">
+      <header><h2>Unduh semua data</h2><span>Satu file Excel berisi akun, kontak, barang, stok, jurnal, dokumen, piutang, utang, kas, bukti potong, dan aset. Bisa diunduh kapan saja, termasuk setelah masa langganan berakhir.</span></header>
+      {error && <p className="modal-error" role="alert">{error}</p>}
+      {owner
+        ? <Button type="button" variant="secondary" icon="download" disabled={busy} onClick={() => void download()}>{busy ? 'Menyiapkan file…' : 'Unduh Excel'}</Button>
+        : <p className="field-hint">Hanya pemilik organisasi yang bisa mengunduh semua data.</p>}
+    </div>
   )
 }

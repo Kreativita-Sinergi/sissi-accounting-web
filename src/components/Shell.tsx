@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { IdentityProfile } from '../api/auth'
 import { modules, moduleOf, type MenuModule, type MenuTile, type PageKey } from '../lib/menu'
 import { useAccess } from '../lib/rbac'
+import { useTaxModules } from '../lib/taxModules'
 import type { Tab } from '../store/tabs'
 import { Icon } from './Icon'
 import { cx } from './ui'
@@ -221,15 +222,16 @@ export function Shell({
   const flyoutRef = useRef<HTMLDivElement>(null)
   const activeModule = moduleOf(active)
   const { can, role } = useAccess()
+  const { shows } = useTaxModules()
   const { stripRef, edges, moving, measure, nudge, dragHandlers } = useTabStrip(active, tabs.length, onReorder)
 
   // RBAC: modul dan ubin yang tidak berwenang tidak ditampilkan sama sekali,
   // sehingga pengguna tidak menemui halaman yang pasti ditolak backend.
   const visibleModules = useMemo(
     () => modules
-      .map((module) => ({ ...module, tiles: module.tiles.filter((item) => can(item.view)) }))
+      .map((module) => ({ ...module, tiles: module.tiles.filter((item) => can(item.view) && shows(item.feature)) }))
       .filter((module) => module.tiles.length > 0),
-    [can],
+    [can, shows],
   )
 
   // Ctrl+K / Cmd+K membuka pencarian menu dari mana pun di dalam aplikasi.

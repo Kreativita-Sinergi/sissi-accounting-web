@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { modules, systemTiles, type MenuTile, type PageKey } from '../lib/menu'
 import { useAccess } from '../lib/rbac'
+import { useTaxModules } from '../lib/taxModules'
 import { Icon } from './Icon'
 import { cx } from './ui'
 
@@ -76,9 +77,10 @@ export function MenuSearch({ open, onClose, onOpenTile }: { open: boolean; onClo
   const listRef = useRef<HTMLDivElement>(null)
 
   const { can } = useAccess()
+  const { shows } = useTaxModules()
   const terms = useMemo(() => query.toLowerCase().split(/\s+/).filter(Boolean), [query])
   // Palet hanya menawarkan menu yang memang boleh dibuka peran ini.
-  const entries = useMemo(() => allEntries.filter((entry) => can(entry.view)), [can])
+  const entries = useMemo(() => allEntries.filter((entry) => can(entry.view) && shows(entry.feature)), [can, shows])
 
   const results = useMemo(() => {
     if (!terms.length) {

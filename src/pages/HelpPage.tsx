@@ -4,6 +4,7 @@ import { Button, PageHeader, cx } from '../components/ui'
 import { modules, requestTab, type MenuTile, type PageKey } from '../lib/menu'
 import { RETENTION_DAYS } from '../lib/notifications'
 import { useAccess } from '../lib/rbac'
+import { useTaxModules } from '../lib/taxModules'
 import { useTabHandle } from '../store/tabs'
 
 /**
@@ -80,6 +81,8 @@ const faq: Array<[string, string]> = [
   ['Kenapa sebagian menu tidak muncul?', 'Menu disaring menurut peran Anda. Menu yang tidak berwenang dibuka tidak ditampilkan, dan backend tetap menolaknya walau alamatnya dibuka langsung. Minta pemilik akun mengubah peran di Pengaturan → Peran & Hak Akses.'],
   ['Kenapa halaman tertentu bertanda “data belum terhubung”?', 'Tata letaknya sudah selesai, tetapi endpoint backend modul itu masih dibangun bertahap. Tombol simpannya sengaja dimatikan agar tidak ada data yang terlihat tersimpan padahal tidak.'],
   ['Bagaimana notifikasi dihitung?', `Notifikasi dirangkum dari data yang ada: antrean persetujuan, dokumen lewat atau mendekati jatuh tempo, draf yang mengendap, stok minus atau di bawah minimum, undangan tim yang belum diterima, dan langkah persiapan yang belum tuntas. Kejadian yang lebih tua dari ${RETENTION_DAYS} hari — approval, draf, dan undangan — tidak lagi ditampilkan. Dokumen yang lewat jatuh tempo, stok bermasalah, dan langkah persiapan tetap muncul selama belum diberesi.`],
+  ['Bagaimana mengunduh semua data saya?', 'Buka Perusahaan → Info Perusahaan, lalu Unduh semua data. Hasilnya satu file Excel. Tombol ini hanya untuk pemilik organisasi dan tetap bisa dipakai setelah masa langganan berakhir.'],
+  ['Bagaimana memasukkan faktur pajak dan bukti potong ke Coretax?', 'Isi NPWP perusahaan di Pengaturan Pajak dan NPWP atau NIK pada data pelanggan dan pemasok, masing-masing 16 angka. Lalu buka Pajak → PPN atau PPh Potong/Pungut, pilih masa pajaknya, dan klik Unduh file Coretax. File XML-nya diimpor di Coretax; penandatanganan dan pelaporan tetap di sana.'],
   ['Tab saya hilang setelah membuka banyak halaman.', 'Strip tab menahan paling banyak 15 tab. Saat penuh, tab terlama yang tidak berisi perubahan akan ditutup sendiri. Tab dengan perubahan belum disimpan tidak pernah ditutup otomatis.'],
   ['Data apa yang tersimpan di peramban?', 'Hanya preferensi tampilan — menu yang baru dibuka, saringan dan kolom daftar, serta tanda notifikasi yang sudah dibaca. Seluruh data akuntansi tersimpan di server.'],
 ]
@@ -87,6 +90,7 @@ const faq: Array<[string, string]> = [
 export function HelpPage() {
   const [query, setQuery] = useState('')
   const { can, role, profile } = useAccess()
+  const { shows } = useTaxModules()
   useTabHandle(false)
 
   const terms = useMemo(() => query.toLowerCase().split(/\s+/).filter(Boolean), [query])
@@ -97,8 +101,8 @@ export function HelpPage() {
   }
 
   const guides = useMemo(() => modules
-    .map((module) => ({ ...module, tiles: module.tiles.filter((tile) => can(tile.view) && match(module.label, tile.label, tile.hint)) }))
-    .filter((module) => module.tiles.length > 0), [can, terms])
+    .map((module) => ({ ...module, tiles: module.tiles.filter((tile) => can(tile.view) && shows(tile.feature) && match(module.label, tile.label, tile.hint)) }))
+    .filter((module) => module.tiles.length > 0), [can, shows, terms])
 
   const visibleWorkflows = workflows.filter((flow) => match(flow.title, ...flow.steps.flatMap((step) => [step.label, step.detail ?? ''])))
   const visibleShortcuts = shortcuts.filter(([keys, description]) => match(keys, description))

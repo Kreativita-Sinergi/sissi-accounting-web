@@ -20,12 +20,12 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 }
 
 export function Badge({ tone = 'neutral', className, ...props }: HTMLAttributes<HTMLSpanElement> & { tone?: 'neutral' | 'success' | 'warning' | 'info' }) {
-  const tones = { neutral: 'bg-slate-100 text-slate-600', success: 'bg-emerald-50 text-emerald-700', warning: 'bg-orange-50 text-orange-800', info: 'border border-blue-200 bg-blue-50 text-blue-700' }
-  return <span className={cx('inline-flex min-h-6 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold', tones[tone], className)} {...props} />
+  const tones = { neutral: 'bg-slate-100 text-slate-600', success: 'bg-emerald-50 text-emerald-700', warning: 'bg-orange-50 text-orange-800', info: 'bg-[color:var(--surface-alt)] text-[color:var(--fg-muted)]' }
+  return <span className={cx('inline-flex min-h-6 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold', tones[tone], className)} {...props} />
 }
 
-export function PageHeader({ eyebrow, title, description, action, compact = true }: { eyebrow: string; title: string; description: string; action?: ReactNode; compact?: boolean }) {
-  return <header className={cx('mb-4 flex justify-between gap-6 max-sm:grid max-sm:gap-3.5', compact ? 'items-end' : 'items-start')}><div><p className="m-0 text-[10px] font-bold tracking-[.16em] text-[color:var(--accent)] uppercase">{eyebrow}</p><h1 className={cx('mt-0.5 mb-1 max-w-4xl font-bold leading-tight tracking-tight text-slate-950', compact ? 'text-lg' : 'text-xl')}>{title}</h1><p className="m-0 max-w-3xl text-[12px] leading-relaxed text-[color:var(--fg-muted)]">{description}</p></div>{action}</header>
+export function PageHeader({ eyebrow, title, description, action, compact = true }: { eyebrow?: string; title: string; description: string; action?: ReactNode; compact?: boolean }) {
+  return <header className={cx('mb-4 flex justify-between gap-6 max-sm:grid max-sm:gap-3.5', compact ? 'items-end' : 'items-start')}><div>{eyebrow && <p className="m-0 text-[10px] font-bold tracking-[.16em] text-[color:var(--accent)] uppercase">{eyebrow}</p>}<h1 className={cx('mt-0.5 mb-1 max-w-4xl font-bold leading-tight tracking-tight text-slate-950', compact ? 'text-lg' : 'text-xl')}>{title}</h1><p className="m-0 max-w-3xl text-[12px] leading-relaxed text-[color:var(--fg-muted)]">{description}</p></div>{action}</header>
 }
 
 export function EmptyState({ children, icon = 'empty' }: { children: ReactNode; icon?: IconName }) {

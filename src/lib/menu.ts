@@ -25,7 +25,12 @@ export type MenuTile = {
   view: string
   /** Permission untuk membuat atau mengubah data pada halaman ini. */
   write: string
+  /** Bagian pajak yang harus dinyalakan agar ubin tampil di menu. */
+  feature?: TaxFeature
 }
+
+/** Tiga bagian pajak yang dinyalakan sendiri-sendiri di Pengaturan Pajak. */
+export type TaxFeature = 'vat' | 'withholding' | 'fiscal'
 
 export type MenuModule = {
   id: string
@@ -72,8 +77,8 @@ const tileOverrides: Record<PageKey, Partial<{ view: string; write: string }>> =
   'tax.payroll': { view: 'accounting.payroll.view', write: 'accounting.payroll.manage' },
 }
 
-const tile = (key: string, label: string, icon: IconName, group: TileGroup, hint: string): MenuTile =>
-  ({ key, label, icon, group, hint, view: 'accounting.reports.view', write: 'accounting.reports.view' })
+const tile = (key: string, label: string, icon: IconName, group: TileGroup, hint: string, feature?: TaxFeature): MenuTile =>
+  ({ key, label, icon, group, hint, feature, view: 'accounting.reports.view', write: 'accounting.reports.view' })
 
 export const modules: MenuModule[] = [
   {
@@ -81,7 +86,7 @@ export const modules: MenuModule[] = [
       tile('settings.setup', 'Persiapan Data Perusahaan', 'check', 'setting', 'Panduan penyiapan awal'),
       tile('settings.preference', 'Preferensi', 'settings', 'setting', 'Fitur, mata uang, dan format'),
       tile('settings.numbering', 'Penomoran', 'journal', 'setting', 'Template nomor dokumen'),
-      tile('settings.import', 'Impor Data', 'download', 'setting', 'Impor dari Excel/CSV'),
+      tile('settings.import', 'Impor Data', 'sheet', 'setting', 'Impor data awal dari Excel'),
       tile('settings.user', 'Pengguna', 'accounts', 'master', 'Pengguna dan undangan'),
       tile('settings.role', 'Peran & Hak Akses', 'compliance', 'setting', 'Wewenang per peran'),
       tile('settings.access', 'Akses CRUD', 'compliance', 'setting', 'Atur izin per akun dan peran'),
@@ -115,7 +120,7 @@ export const modules: MenuModule[] = [
       tile('cash.out', 'Kas Keluar', 'bank', 'transaction', 'Pengeluaran kas non-pembelian'),
       tile('cash.transfer', 'Transfer Kas & Bank', 'operations', 'transaction', 'Pindah dana antar rekening'),
       tile('cash.reconcile', 'Rekonsiliasi Bank', 'check', 'transaction', 'Cocokkan mutasi bank'),
-      tile('cash.account', 'Akun Kas & Bank', 'accounts', 'master', 'Rekening perusahaan'),
+      tile('cash.account', 'Akun Kas & Bank', 'bankAdd', 'master', 'Rekening perusahaan'),
       tile('cash.history', 'Histori Bank', 'ledger', 'report', 'Mutasi rekening'),
     ],
   },
@@ -183,11 +188,10 @@ export const modules: MenuModule[] = [
   },
   {
     id: 'tax', label: 'Pajak', icon: 'receipt', tiles: [
-      tile('tax.indonesia', 'Pajak Indonesia', 'compliance', 'transaction', 'PPN, PPh, dan e-Bupot'),
-      tile('tax.efaktur', 'e-Faktur CTAS', 'receipt', 'transaction', 'Integrasi e-Faktur'),
-      tile('tax.emailfaktur', 'Email Faktur Pajak', 'operations', 'transaction', 'Kirim faktur pajak'),
-      tile('tax.sptppn', 'SPT PPN / PPNBM', 'compliance', 'transaction', 'Rekap masa PPN'),
-      tile('tax.code', 'Kode Pajak', 'grid', 'setting', 'Tarif dan kode pajak'),
+      tile('tax.indonesia', 'Pengaturan Pajak', 'taxes', 'setting', 'Pilih PPN, PPh Potong/Pungut, dan Rekonsiliasi Fiskal'),
+      tile('tax.sptppn', 'PPN', 'vat', 'transaction', 'Rekap PPN keluaran dan masukan per masa', 'vat'),
+      tile('tax.withholding', 'PPh Pot/Put', 'withholding', 'transaction', 'Bukti potong PPh 21, 22, 23, 26, 4(2), dan 15', 'withholding'),
+      tile('tax.fiscal', 'Rekonsiliasi Fiskal', 'fiscal', 'transaction', 'Laba komersial ke laba fiskal dan PPh badan', 'fiscal'),
       tile('tax.payroll', 'Payroll & PPh 21', 'payroll', 'transaction', 'Gaji dan pajak karyawan'),
     ],
   },
