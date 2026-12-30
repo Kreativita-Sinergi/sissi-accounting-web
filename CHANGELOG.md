@@ -1,5 +1,10 @@
 # Catatan rilis Sissi Accounting (web)
 
+## 0.3.1 (30 Desember 2026)
+
+### Disembunyikan
+- "Lupa kata sandi?" di halaman masuk disembunyikan sementara sampai pengiriman email aktif. Pemilik tetap bisa membuat tautan kata sandi baru untuk anggota di Pengaturan, Pengguna, dan tim Sissi untuk pemilik lewat portal admin.
+
 ## 0.3.0 (30 Desember 2026)
 
 Butuh `sissi-accounting-service` 0.3.0. Deploy service dan migrasinya lebih dulu.

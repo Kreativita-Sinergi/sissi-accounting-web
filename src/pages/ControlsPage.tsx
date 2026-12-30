@@ -227,7 +227,7 @@ export function ControlsPage({ focus, profile, scale, onNotice }: { focus: Contr
               label: 'Buat tautan kata sandi baru',
               icon: 'key',
               onSelect: passwordReset.open,
-              disabled: (member) => member.user_id === profile.user_id ? 'Untuk akun sendiri, pakai Lupa kata sandi di halaman masuk' : !member.is_active && 'Aktifkan anggota ini dulu',
+              disabled: (member) => member.user_id === profile.user_id ? 'Tidak bisa untuk akun Anda sendiri' : !member.is_active && 'Aktifkan anggota ini dulu',
             },
             {
               label: (member) => member.is_active ? 'Nonaktifkan' : 'Aktifkan',

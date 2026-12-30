@@ -4,7 +4,7 @@ import { acceptInvitation, clearSession, login, register, requestPasswordReset, 
 import type { ApiEnvelope } from '../types/accounting'
 import { Icon } from '../components/Icon'
 import { Button } from '../components/ui'
-import { SUPPORT_EMAIL } from '../lib/support'
+import { FORGOT_PASSWORD_ENABLED, SUPPORT_EMAIL } from '../lib/support'
 import './auth.css'
 
 type Mode = 'login' | 'register' | 'invitation' | 'forgot' | 'reset'
@@ -21,7 +21,7 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBack }: { o
   const invitationToken = new URLSearchParams(window.location.search).get('invite') ?? ''
   // Token reset ada di belakang tanda #, jadi tidak pernah terkirim ke server web.
   const [resetToken] = useState(() => initialMode === 'reset' ? window.location.hash.slice(1) : '')
-  const [mode, setMode] = useState<Mode>(invitationToken ? 'invitation' : initialMode === 'reset' && !resetToken ? 'forgot' : initialMode)
+  const [mode, setMode] = useState<Mode>(invitationToken ? 'invitation' : initialMode === 'reset' && !resetToken ? (FORGOT_PASSWORD_ENABLED ? 'forgot' : 'login') : initialMode)
   const [notice, setNotice] = useState<string | null>(null)
   const [sent, setSent] = useState<'email' | 'unavailable' | null>(null)
   const [linkExpired, setLinkExpired] = useState(false)
@@ -117,11 +117,11 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBack }: { o
           {(mode === 'register' || mode === 'invitation') && <label htmlFor="auth-name">Nama lengkap<input id="auth-name" name="name" autoComplete="name" value={fullName} onChange={event => setFullName(event.target.value)} placeholder="Nama lengkap Anda" required /></label>}
           {mode !== 'invitation' && mode !== 'reset' && <label htmlFor="auth-email">Email<input id="auth-email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} placeholder="nama@perusahaan.com" required /></label>}
           {mode !== 'forgot' && <label htmlFor="auth-password">{mode === 'reset' ? 'Kata sandi baru' : 'Kata sandi'}<span className="auth-password"><input id="auth-password" name="password" type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'login' ? undefined : 8} maxLength={72} value={password} onChange={event => setPassword(event.target.value)} placeholder={mode === 'login' ? 'Kata sandi Anda' : 'Buat kata sandi'} aria-describedby={mode !== 'login' ? 'auth-password-help' : undefined} required /><button type="button" aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Tutup' : 'Lihat'}</button></span></label>}
-          {mode === 'login' && <button type="button" className="auth-link auth-forgot" onClick={() => switchMode('forgot')}>Lupa kata sandi?</button>}
+          {FORGOT_PASSWORD_ENABLED && mode === 'login' && <button type="button" className="auth-link auth-forgot" onClick={() => switchMode('forgot')}>Lupa kata sandi?</button>}
           {mode !== 'login' && mode !== 'forgot' && <p id="auth-password-help" className="auth-field-help">Minimal 8 karakter.</p>}
           {mode === 'login' && mfaRequired && <label htmlFor="auth-code">Kode verifikasi<input id="auth-code" name="totp_code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={mfaCode} onChange={event => setMfaCode(event.target.value.replace(/\D/g, ''))} placeholder="6 angka" required /></label>}
         </fieldset>
-        {error && <div className="auth-error" role="alert">{error}{linkExpired && <button type="button" className="auth-link" onClick={() => switchMode('forgot')}>Minta tautan baru</button>}</div>}
+        {error && <div className="auth-error" role="alert">{error}{FORGOT_PASSWORD_ENABLED && linkExpired && <button type="button" className="auth-link" onClick={() => switchMode('forgot')}>Minta tautan baru</button>}</div>}
         <Button type="submit" disabled={loading}>{loading ? 'Memproses…' : copy[mode].submit}</Button>
         {(mode === 'forgot' || mode === 'reset') && <button type="button" className="auth-link" disabled={loading} onClick={() => switchMode('login')}>Kembali ke halaman masuk</button>}
       </form>}
