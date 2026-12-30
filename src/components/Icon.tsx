@@ -1,8 +1,15 @@
 import type { ReactNode, SVGProps } from 'react'
 
-export type IconName = 'home' | 'journal' | 'ledger' | 'accounts' | 'operations' | 'payroll' | 'manufacturing' | 'currency' | 'reports' | 'compliance' | 'settings' | 'logout' | 'plus' | 'download' | 'check' | 'empty' | 'project' | 'asset' | 'upload' | 'printer' | 'more' | 'edit' | 'trash' | 'power' | 'close' | 'search' | 'refresh' | 'warning' | 'chevron' | 'building' | 'bank' | 'tag' | 'cart' | 'boxes' | 'receipt' | 'help' | 'bell' | 'grid'
+export type IconName = 'home' | 'journal' | 'ledger' | 'accounts' | 'operations' | 'payroll' | 'manufacturing' | 'currency' | 'reports' | 'compliance' | 'settings' | 'logout' | 'plus' | 'download' | 'check' | 'empty' | 'project' | 'asset' | 'upload' | 'printer' | 'more' | 'edit' | 'trash' | 'power' | 'close' | 'search' | 'refresh' | 'warning' | 'chevron' | 'building' | 'bank' | 'tag' | 'cart' | 'boxes' | 'receipt' | 'help' | 'bell' | 'grid' | 'sheet' | 'vat' | 'withholding' | 'fiscal' | 'taxes' | 'bankAdd'
 
 const paths: Record<IconName, ReactNode> = {
+  // Set tambahan: grid 24, garis 1.8, ujung bulat, satu metafora per konsep.
+  sheet: <><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 12.5h7M9 16.5h7M12.5 12.5v4"/></>,
+  vat: <><path d="M5 3h14v18l-2.3-1.6L14.3 21 12 19.4 9.7 21l-2.4-1.6L5 21z"/><path d="m9 14 6-6"/><circle cx="9.2" cy="8.3" r="1.1"/><circle cx="14.8" cy="13.7" r="1.1"/></>,
+  withholding: <><rect x="3" y="4" width="18" height="10" rx="2"/><path d="M15 4v10M6.5 9h4.5M18 17v4M16 19l2 2 2-2"/></>,
+  fiscal: <><path d="M4 4h6v16H4zM14 4h6v16h-6z"/><path d="M6 8h2M6 12h2M16 8h2M16 12h2M10 16h4"/></>,
+  taxes: <><circle cx="12" cy="12" r="9"/><path d="m8.5 15.5 7-7"/><circle cx="9" cy="9" r="1.2"/><circle cx="15" cy="15" r="1.2"/></>,
+  bankAdd: <><path d="M3 9.5 11 4l8 5.5zM5 12.5V17M9 12.5V17M13 12.5V15M3 20h9M18 15v6M15 18h6"/></>,
   home: <><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5M9 21v-7h6v7"/></>,
   journal: <><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/></>,
   ledger: <><path d="M5 4h14v16H5zM9 4v16"/><path d="M12 8h4M12 12h4M12 16h4"/></>,

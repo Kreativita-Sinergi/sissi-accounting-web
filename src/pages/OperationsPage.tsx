@@ -6,6 +6,7 @@ import {
 import type { Account, AgingReport, BankAccount, Contact, OpenItem } from '../types/accounting'
 import { Badge, Button, PageHeader, MoneyInput } from '../components/ui'
 import { AddButton, DataTable, SearchInput, StatusPill, TablePanel, type Column } from '../components/DataTable'
+import { FieldHint } from '../components/FieldHint'
 import { ConfirmDialog, FormModal, messageOf, useConfirm } from '../components/Modal'
 import { useLedgerRefresh, useMasterRefresh } from '../lib/refresh'
 
@@ -92,7 +93,7 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
   }, [contacts, search])
 
   const contactColumns: Array<Column<Contact>> = [
-    { header: 'Nama', cell: (contact) => <><strong>{contact.name}</strong>{contact.tax_identifier && <small className="block mono">NPWP {contact.tax_identifier}</small>}</> },
+    { header: 'Nama', cell: (contact) => <><strong>{contact.name}</strong>{contact.tax_identifier && <small className="block mono">{contact.tax_id_type} {contact.tax_identifier}</small>}</> },
     { header: 'Tipe', cell: (contact) => <span className="type-tag">{contact.type}</span> },
     { header: 'Kontak', cell: (contact) => <>{contact.email ?? '—'}<small className="block">{contact.phone ?? 'Telepon belum diisi'}</small></> },
     { header: 'Status', cell: (contact) => <StatusPill active={contact.is_active} /> },
@@ -217,6 +218,9 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
               email: String(values.get('email') || '') || null,
               phone: String(values.get('phone') || '') || null,
               tax_identifier: String(values.get('tax_identifier') || '') || null,
+              tax_id_type: String(values.get('tax_id_type')) as Contact['tax_id_type'],
+              tax_branch_code: String(values.get('tax_branch_code') || '').trim() || null,
+              address: String(values.get('address') || '').trim() || null,
             }
             return editingContact ? updateContact(editingContact.id, input) : createContact(input)
           },
@@ -235,7 +239,14 @@ export function OperationsPage({ accounts, onNotice }: { accounts: Account[]; on
         <div className="form-row">
           <label>Email<input type="email" name="email" defaultValue={editingContact?.email ?? ''} /></label>
           <label>Telepon<input name="phone" defaultValue={editingContact?.phone ?? ''} /></label>
-          <label>NPWP<input name="tax_identifier" defaultValue={editingContact?.tax_identifier ?? ''} /></label>
+        </div>
+        <label>Alamat<input name="address" defaultValue={editingContact?.address ?? ''} /></label>
+        <div className="form-row">
+          <label>Identitas pajak
+            <select name="tax_id_type" defaultValue={editingContact?.tax_id_type ?? 'NPWP'}><option value="NPWP">NPWP</option><option value="NIK">NIK (tanpa NPWP)</option></select>
+          </label>
+          <label>Nomor NPWP/NIK<input name="tax_identifier" className="mono" inputMode="numeric" defaultValue={editingContact?.tax_identifier ?? ''} /><FieldHint>16 angka, dipakai di faktur pajak dan bukti potong.</FieldHint></label>
+          <label>Kode cabang (NITKU)<input name="tax_branch_code" className="mono" inputMode="numeric" pattern="[0-9]{6}" title="6 angka" placeholder="000000" defaultValue={editingContact?.tax_branch_code ?? ''} /><FieldHint>Kosongkan untuk kantor pusat.</FieldHint></label>
         </div>
       </FormModal>
 

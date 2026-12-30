@@ -154,8 +154,8 @@ export function OverviewPage({
           {onboarding && !onboarding.completed_at && (
             <Card className="get-started-banner">
               <div className="get-started-ring"><strong>{Math.round((new Set([...onboarding.completed_steps, ...onboarding.skipped_steps]).size / 10) * 100)}%</strong><span>selesai</span></div>
-              <div><p className="eyebrow">PERSIAPAN PERUSAHAAN</p><h2>Lengkapi kesiapan pembukuan</h2><p>Lanjutkan dari langkah {onboarding.current_step} agar laporan PT tersusun lengkap sejak awal.</p></div>
-              <Button onClick={onGetStarted}>Lanjutkan setup</Button>
+              <div><h2>Lengkapi persiapan awal</h2><p>Lanjutkan dari langkah {onboarding.current_step}. Yang belum sempat boleh dilewati.</p></div>
+              <Button onClick={onGetStarted}>Lanjutkan persiapan</Button>
             </Card>
           )}
 

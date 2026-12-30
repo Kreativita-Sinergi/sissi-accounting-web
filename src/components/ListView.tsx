@@ -206,7 +206,7 @@ export function ListView<T>({
         {onRefresh && <button type="button" className="tool-icon" onClick={onRefresh} title="Muat ulang"><Icon name="refresh" /></button>}
         {extraToolbar}
         <div className="list-toolbar-right">
-          {onImport && canWrite && <button type="button" className="tool-icon" onClick={onImport} title="Impor dari Excel/CSV"><Icon name="download" /></button>}
+          {onImport && canWrite && <button type="button" className="tool-icon" onClick={onImport} title="Impor dari Excel" aria-label="Impor dari Excel"><Icon name="sheet" /></button>}
           {onExport && <button type="button" className="tool-icon" onClick={onExport} title="Ekspor"><Icon name="upload" /></button>}
           {onPrint && <button type="button" className="tool-icon" onClick={onPrint} title="Cetak daftar"><Icon name="printer" /></button>}
           <div className="column-picker" ref={columnBox}>

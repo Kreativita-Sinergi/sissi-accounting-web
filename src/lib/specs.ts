@@ -185,35 +185,6 @@ export const specs: Record<string, Spec> = {
     columns: [{ label: 'Nama' }, { label: 'Alamat' }, { label: 'Kuantitas', align: 'right' }],
   },
 
-  // ---- Pajak ----
-  'tax.efaktur': {
-    kind: 'info',
-    title: 'e-Faktur Pajak',
-    body: 'Sebelum dapat melaporkan e-Faktur secara elektronik, database perlu dihubungkan dengan Penyedia Jasa Aplikasi Perpajakan (PJAP).',
-    action: 'Hubungkan',
-  },
-  'tax.emailfaktur': {
-    kind: 'list',
-    filters: [{ label: 'Pelanggan', type: 'lookup' }, { label: 'Faktur', type: 'lookup' }],
-    actions: ['Email Faktur Pajak'],
-    columns: [{ label: 'Pelanggan' }, { label: 'No. Faktur Pajak' }, { label: 'Tanggal' }, { label: 'No Faktur #' }, { label: 'Email' }],
-  },
-  'tax.sptppn': {
-    kind: 'transaction',
-    numberLabel: 'Nomor #',
-    numberTemplate: 'SPT PPN/PPNBM',
-    header: [date('Tgl Pajak'), date('s/d'), { label: 'Tipe', type: 'select', options: ['Pajak Masukan dan Keluaran', 'Pajak Keluaran', 'Pajak Masukan'] }],
-    panels: [{ key: 'out', label: 'Pajak Keluaran', icon: 'receipt' }, { key: 'in', label: 'Pajak Masukan', icon: 'compliance' }],
-    columns: [
-      { label: 'No. Faktur Pajak' }, { label: 'No Faktur #' }, { label: 'Tgl Pajak' }, { label: 'Tipe Transaksi' },
-      { label: 'Detail Transaksi' }, { label: 'DPP', align: 'right' }, { label: 'PPN', align: 'right' }, { label: 'Pelanggan' },
-    ],
-  },
-  'tax.code': {
-    kind: 'master',
-    tabs: [{ label: 'Kode Pajak', sections: [{ fields: [text('Kode', true), text('Nama', true), { label: 'Tarif', type: 'number', suffix: '%' }, lookup('Akun Pajak', true)] }] }],
-  },
-
   // ---- Kas & Bank ----
   'cash.in': {
     kind: 'transaction',

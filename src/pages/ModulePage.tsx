@@ -1,23 +1,22 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import {
-  completeManufacturing, createTaxPeriod, getLocalization, listFXRates, listManufacturingOrders,
-  listPayrollRuns, listTaxPeriods, postPayroll, remeasureFX, saveForeignBalance, saveFXRate, saveLocalization,
+  completeManufacturing, listFXRates, listManufacturingOrders,
+  listPayrollRuns, postPayroll, remeasureFX, saveForeignBalance, saveFXRate,
 } from '../api/accounting'
-import type { Account, FXRate, LocalizationProfile, ManufacturingOrder, PayrollRun, StatutoryTaxPeriod } from '../types/accounting'
+import type { Account, FXRate, ManufacturingOrder, PayrollRun } from '../types/accounting'
 import { listItems, listWarehouses } from '../api/operations'
 import type { Item, Warehouse } from '../types/operations'
 import { Badge, Button, PageHeader } from '../components/ui'
 import { AddButton, DataTable, TablePanel, type Column } from '../components/DataTable'
 import { FormModal, messageOf } from '../components/Modal'
 
-type Kind = 'compliance' | 'payroll' | 'manufacturing' | 'currency'
+type Kind = 'payroll' | 'manufacturing' | 'currency'
 
 const today = new Date().toISOString().slice(0, 10)
 const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
 const value = (form: FormData, key: string) => String(form.get(key) ?? '')
 
 export function ModulePage({ kind, accounts, onNotice }: { kind: Kind; accounts: Account[]; onNotice: (value: string) => void }) {
-  if (kind === 'compliance') return <Compliance onNotice={onNotice} />
   if (kind === 'payroll') return <Payroll accounts={accounts} onNotice={onNotice} />
   if (kind === 'manufacturing') return <Manufacturing accounts={accounts} onNotice={onNotice} />
   return <Currency accounts={accounts} onNotice={onNotice} />
@@ -63,136 +62,6 @@ function useModuleForm(refresh: () => Promise<void>, onNotice: (value: string) =
   }
 
   return { saving, formError, setFormError, save }
-}
-
-function Compliance({ onNotice }: { onNotice: (value: string) => void }) {
-  const [profile, setProfile] = useState<LocalizationProfile | null>(null)
-  const [periods, setPeriods] = useState<StatutoryTaxPeriod[]>([])
-  const [loading, setLoading] = useState(true)
-  const [profileOpen, setProfileOpen] = useState(false)
-  const [periodOpen, setPeriodOpen] = useState(false)
-
-  async function refresh() {
-    const [current, rows] = await Promise.all([getLocalization().catch(() => null), listTaxPeriods().catch(() => [])])
-    setProfile(current); setPeriods(rows); setLoading(false)
-  }
-  useEffect(() => { void refresh() }, [])
-  const form = useModuleForm(refresh, onNotice)
-
-  const columns: Array<Column<StatutoryTaxPeriod>> = [
-    { header: 'Jenis', cell: (period) => <span className="type-tag">{period.tax_type}</span> },
-    { header: 'Periode', cell: (period) => `${period.period_start.slice(0, 10)} – ${period.period_end.slice(0, 10)}` },
-    { header: 'Keluaran', align: 'right', className: 'mono', cell: (period) => money.format(period.output_tax_minor) },
-    { header: 'Masukan', align: 'right', className: 'mono', cell: (period) => money.format(period.input_tax_minor) },
-    { header: 'Status', cell: (period) => <Badge tone="warning">{period.status}</Badge> },
-    { header: 'Terutang', align: 'right', className: 'mono', cell: (period) => money.format(period.payable_minor) },
-  ]
-
-  return (
-    <section>
-      <PageHead
-        eyebrow="INDONESIA LOCALIZATION"
-        title="Pajak yang siap direview, bukan ditebak"
-        description="Profil legal dan kertas kerja periode PPN/PPh dengan status audit. Pelaporan final tetap melalui Coretax DJP."
-        badge="Indonesia · Configurable"
-        action={<div className="page-actions">
-          <Button variant="secondary" icon="settings" onClick={() => { setProfileOpen(true); form.setFormError(null) }}>Identitas wajib pajak</Button>
-          <AddButton onClick={() => { setPeriodOpen(true); form.setFormError(null) }}>Workpaper baru</AddButton>
-        </div>}
-      />
-      <div className="callout">
-        <strong>Compliance guardrail</strong>
-        <span>Tarif dan perlakuan pajak berubah menurut objek serta tanggal efektif. Sissi Accounting menyimpan workpaper dan jejak review; konsultasikan filing final dengan konsultan pajak.</span>
-      </div>
-
-      <div className="panel form-panel">
-        <div className="security-heading">
-          <div><h2>Identitas wajib pajak</h2><p>Dipakai pada seluruh kertas kerja dan dokumen statutory.</p></div>
-          <Badge tone={profile ? 'success' : 'warning'}>{profile ? 'Tersimpan' : 'Belum lengkap'}</Badge>
-        </div>
-        <div className="stat-strip !mb-0">
-          <div><span>Nama legal</span><strong className="!text-sm">{profile?.legal_name ?? 'Belum diisi'}</strong></div>
-          <div><span>NPWP</span><strong className="mono !text-sm">{profile?.tax_identifier ?? 'Belum diisi'}</strong></div>
-          <div><span>Status PKP</span><strong className="!text-sm">{profile?.is_vat_registered ? 'Terdaftar PKP' : 'Non-PKP'}</strong></div>
-        </div>
-        <div className="security-actions"><Button variant="secondary" icon="edit" onClick={() => { setProfileOpen(true); form.setFormError(null) }}>Ubah identitas</Button></div>
-      </div>
-
-      <TablePanel
-        title="Periode statutory"
-        description="Draft, review, filing, dan pembayaran tetap dapat ditelusuri."
-        badge={`${periods.length} periode`}
-        action={<AddButton onClick={() => { setPeriodOpen(true); form.setFormError(null) }}>Workpaper baru</AddButton>}
-      >
-        <DataTable columns={columns} rows={periods} keyOf={(period) => period.id} loading={loading} emptyIcon="compliance" empty="Belum ada periode pajak." />
-      </TablePanel>
-
-      <FormModal
-        open={profileOpen}
-        formKey={profile?.business_id ?? 'profile'}
-        size="sm"
-        eyebrow="PROFIL PAJAK"
-        title="Identitas wajib pajak"
-        description="Nama legal dan NPWP muncul pada kertas kerja serta dokumen yang dicetak."
-        submitLabel="Simpan profil"
-        busy={form.saving}
-        error={form.formError}
-        onClose={() => setProfileOpen(false)}
-        onSubmit={(values) => form.save(
-          () => saveLocalization({
-            country_code: 'ID',
-            legal_name: value(values, 'legal_name'),
-            tax_identifier: value(values, 'tax_identifier') || null,
-            is_vat_registered: values.get('is_vat_registered') === 'on',
-            vat_registration_number: value(values, 'vat_registration_number') || null,
-            statutory_timezone: 'Asia/Jakarta',
-          }),
-          'Profil pajak Indonesia tersimpan.',
-          () => setProfileOpen(false),
-        )}
-      >
-        <label>Nama legal<input name="legal_name" required defaultValue={profile?.legal_name} /></label>
-        <label>NPWP / Tax ID<input name="tax_identifier" defaultValue={profile?.tax_identifier ?? ''} /></label>
-        <label className="check-row"><input type="checkbox" name="is_vat_registered" defaultChecked={profile?.is_vat_registered} /><span>Terdaftar sebagai PKP</span></label>
-        <label>Nomor registrasi PKP<input name="vat_registration_number" defaultValue={profile?.vat_registration_number ?? ''} /></label>
-      </FormModal>
-
-      <FormModal
-        open={periodOpen}
-        formKey="tax-period"
-        eyebrow="WORKPAPER"
-        title="Workpaper periode pajak"
-        description="Angka pada workpaper menjadi dasar review internal sebelum filing."
-        submitLabel="Buat workpaper"
-        busy={form.saving}
-        error={form.formError}
-        onClose={() => setPeriodOpen(false)}
-        onSubmit={(values) => form.save(
-          () => createTaxPeriod({
-            tax_type: value(values, 'tax_type'),
-            period_start: value(values, 'start'),
-            period_end: value(values, 'end'),
-            output_tax: value(values, 'output'),
-            input_tax: value(values, 'input'),
-            withheld: value(values, 'withheld'),
-          }),
-          'Kertas kerja pajak dibuat untuk direview.',
-          () => setPeriodOpen(false),
-        )}
-      >
-        <div className="form-row">
-          <label>Jenis<select name="tax_type"><option>PPN</option><option>PPH21</option><option>PPH23</option><option>PPH_FINAL</option></select></label>
-          <label>Mulai<input name="start" type="date" required /></label>
-          <label>Selesai<input name="end" type="date" required /></label>
-        </div>
-        <div className="form-row">
-          <label>Pajak keluaran<input name="output" inputMode="numeric" defaultValue="0" /></label>
-          <label>Pajak masukan<input name="input" inputMode="numeric" defaultValue="0" /></label>
-          <label>Dipotong<input name="withheld" inputMode="numeric" defaultValue="0" /></label>
-        </div>
-      </FormModal>
-    </section>
-  )
 }
 
 function Payroll({ accounts, onNotice }: { accounts: Account[]; onNotice: (value: string) => void }) {
