@@ -27,6 +27,16 @@ export async function acceptInvitation(input: { token: string; full_name: string
 	return data.data
 }
 
+/** Jawabannya sama untuk email yang terdaftar maupun tidak. */
+export async function requestPasswordReset(email: string) {
+  await api.post('/auth/password/forgot', { email })
+}
+
+export async function resetPassword(input: { token: string; password: string }) {
+  const { data } = await api.post<ApiEnvelope<{ email: string }>>('/auth/password/reset', input)
+  return data.data
+}
+
 export async function register(input: { organization_name: string; full_name: string; email: string; password: string }) {
   const { data } = await api.post<ApiEnvelope<AuthSession>>('/auth/register', input)
   return data.data

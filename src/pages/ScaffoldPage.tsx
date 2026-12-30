@@ -21,14 +21,17 @@ export function ScaffoldPage({ pageKey }: { pageKey: PageKey }) {
       <div className="scaffold-notice">
         <Icon name="warning" />
         <div>
-          <strong>{tile.label} — tata letak siap, data belum terhubung.</strong>
-          <span>Layar ini mengikuti rancangan Accurate. Endpoint backend untuk modul ini sedang dibangun bertahap, jadi tombol simpan dan daftar isinya belum aktif.</span>
+          <strong>{tile.label} belum tersedia</strong>
+          <span>Yang tampil di bawah baru rancangan dan belum bisa diisi.</span>
         </div>
       </div>
+      {/* inert: rancangan ini hanya untuk dilihat, tidak bisa diisi atau difokus. */}
+      <div className="scaffold-preview" inert>
       {spec.kind === 'list' && <ListScaffold spec={spec} />}
       {spec.kind === 'transaction' && <TransactionScaffold label={tile.label} spec={spec} />}
       {spec.kind === 'master' && <MasterScaffold label={tile.label} spec={spec} />}
       {spec.kind === 'info' && <InfoScaffold spec={spec} />}
+      </div>
     </section>
   )
 }
@@ -117,7 +120,7 @@ function TransactionScaffold({ label, spec }: { label: string; spec: Extract<Spe
       label="Data Baru"
       onBack={() => undefined}
       rail={<ActionRail actions={[
-        { icon: 'check', label: 'Simpan', primary: true, items: [{ label: 'Simpan', onSelect: () => undefined, disabled: 'Backend modul ini belum tersedia' }] },
+        { icon: 'check', label: 'Simpan', primary: true, items: [{ label: 'Simpan', onSelect: () => undefined, disabled: 'Belum tersedia' }] },
         { icon: 'printer', label: 'Cetak', items: [{ label: 'Cetak / Pratinjau', onSelect: () => undefined, disabled: 'Tersedia setelah dokumen tersimpan' }] },
         { icon: 'upload', label: 'Lampiran', items: [{ label: 'Kelola lampiran', onSelect: () => undefined, disabled: 'Tersedia setelah dokumen tersimpan' }] },
         { icon: 'more', label: 'Lainnya', items: [{ label: 'Lihat Jurnal', onSelect: () => undefined, disabled: 'Tersedia setelah dokumen tersimpan' }] },
@@ -133,7 +136,7 @@ function TransactionScaffold({ label, spec }: { label: string; spec: Extract<Spe
             </span>
           </label>
           {spec.header.slice(2).map((field) => <FieldControl key={field.label} field={field} />)}
-          {spec.pull && <label className="doc-field">Ambil dari dokumen hulu<select disabled><option>{spec.pull} ▾</option></select></label>}
+          {spec.pull && <label className="doc-field">Ambil dari dokumen sebelumnya<select disabled><option>{spec.pull}</option></select></label>}
         </div>
       </div>
 
@@ -183,7 +186,7 @@ function MasterScaffold({ label, spec }: { label: string; spec: Extract<Spec, { 
       activeSubTab={tab}
       onSubTab={setTab}
       rail={<ActionRail actions={[
-        { icon: 'check', label: 'Simpan', primary: true, items: [{ label: 'Simpan', onSelect: () => undefined, disabled: 'Backend modul ini belum tersedia' }] },
+        { icon: 'check', label: 'Simpan', primary: true, items: [{ label: 'Simpan', onSelect: () => undefined, disabled: 'Belum tersedia' }] },
       ]} />}
     >
       {active?.sections.map((section, index) => (

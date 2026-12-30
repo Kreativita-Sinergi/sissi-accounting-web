@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { focusFirstItem, menuKeyDown } from '../lib/menuKeys'
 import { usePersisted } from '../lib/persist'
 import { useCanWrite, useWriteAccess } from '../lib/rbac'
 import { compareValues, nodeText } from '../lib/tableSort'
@@ -124,6 +125,14 @@ export function ListView<T>({
   const [contextPosition, setContextPosition] = useState<{ left: number; top: number } | null>(null)
 
   useEffect(() => setDraft(search), [search])
+  // Daftar menyaring sendiri sesaat setelah pengguna berhenti mengetik.
+  const applySearch = useRef(onSearch)
+  useEffect(() => { applySearch.current = onSearch }, [onSearch])
+  useEffect(() => {
+    if (draft === search) return
+    const timer = setTimeout(() => applySearch.current(draft), 300)
+    return () => clearTimeout(timer)
+  }, [draft, search])
   useEffect(() => { if (!server) setLocalPage(1) }, [search, rows.length, localPageSize, server])
   useEffect(() => {
     if (!columnPanel && !context) return
@@ -152,6 +161,8 @@ export function ListView<T>({
       top: context.y + height + margin > window.innerHeight ? Math.max(margin, context.y - height) : context.y,
     })
   }, [context])
+  // Fokus baru bisa masuk setelah menunya diposisikan dan terlihat.
+  useEffect(() => { if (contextPosition) focusFirstItem(contextBox.current) }, [contextPosition])
 
   const visibleColumns = columns.filter((column) => !hidden.includes(column.key))
 
@@ -195,22 +206,22 @@ export function ListView<T>({
               </select>
             </label>
           ))}
-          <button type="button" className="filter-reset" onClick={() => filters.forEach((filter) => filter.onChange(filter.options[0].value))} title="Bersihkan semua filter">
-            <Icon name="close" /> Reset
+          <button type="button" className="filter-reset" disabled={filters.every((filter) => filter.value === filter.options[0]?.value)} onClick={() => filters.forEach((filter) => filter.onChange(filter.options[0].value))} title="Bersihkan semua filter">
+            <Icon name="close" /> Hapus saringan
           </button>
         </div>
       )}
 
       <div className="list-toolbar">
         {onCreate && canWrite && <button type="button" className="tool-primary" onClick={onCreate} disabled={createDisabled} title={createTitle ?? createLabel}><Icon name="plus" /> {createLabel}</button>}
-        {onRefresh && <button type="button" className="tool-icon" onClick={onRefresh} title="Muat ulang"><Icon name="refresh" /></button>}
+        {onRefresh && <button type="button" className="tool-icon" onClick={onRefresh} title="Muat ulang" aria-label="Muat ulang"><Icon name="refresh" /></button>}
         {extraToolbar}
         <div className="list-toolbar-right">
           {onImport && canWrite && <button type="button" className="tool-icon" onClick={onImport} title="Impor dari Excel" aria-label="Impor dari Excel"><Icon name="sheet" /></button>}
-          {onExport && <button type="button" className="tool-icon" onClick={onExport} title="Ekspor"><Icon name="upload" /></button>}
-          {onPrint && <button type="button" className="tool-icon" onClick={onPrint} title="Cetak daftar"><Icon name="printer" /></button>}
-          <div className="column-picker" ref={columnBox}>
-            <button type="button" className="tool-icon" onClick={() => setColumnPanel((value) => !value)} aria-expanded={columnPanel} title="Pengaturan kolom"><Icon name="settings" /></button>
+          {onExport && <button type="button" className="tool-icon" onClick={onExport} title="Unduh daftar (CSV)" aria-label="Unduh daftar"><Icon name="download" /></button>}
+          {onPrint && <button type="button" className="tool-icon is-secondary" onClick={onPrint} title="Cetak daftar" aria-label="Cetak daftar"><Icon name="printer" /></button>}
+          <div className="column-picker is-secondary" ref={columnBox}>
+            <button type="button" className="tool-icon" onClick={() => setColumnPanel((value) => !value)} aria-expanded={columnPanel} title="Pilih kolom" aria-label="Pilih kolom"><Icon name="columns" /></button>
             {columnPanel && (
               <div className="column-panel">
                 <strong>Kolom tampil</strong>
@@ -229,7 +240,7 @@ export function ListView<T>({
           </div>
           <form className="list-search" onSubmit={(event) => { event.preventDefault(); onSearch(draft) }}>
             <Icon name="search" />
-            <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={`${searchPlaceholder} (Enter)`} aria-label={searchPlaceholder} />
+            <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={searchPlaceholder} aria-label={searchPlaceholder} title={searchPlaceholder} enterKeyHint="search" />
             {draft && <button type="button" onClick={() => { setDraft(''); onSearch('') }} aria-label="Bersihkan pencarian"><Icon name="close" /></button>}
           </form>
           <span className="list-count" title="Jumlah baris hasil filter">{total}</span>
@@ -262,15 +273,17 @@ export function ListView<T>({
                   <tr
                     key={keyOf(row)}
                     className={cx(onRowOpen && 'is-openable')}
+                    tabIndex={onRowOpen ? 0 : undefined}
+                    onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) onRowOpen?.(row) }}
                     onClick={() => onRowOpen?.(row)}
                     onContextMenu={(event) => { if (writeActions.length === 0) return; event.preventDefault(); setContext({ row, x: event.clientX, y: event.clientY }) }}
                   >
                     {visibleColumns.map((column) => (
-                      <td key={column.key} className={cx(column.align === 'right' && 'number', column.className)}>{column.cell(row)}</td>
+                      <td key={column.key} className={cx(column.align === 'right' && 'number', column.width && 'cell-fit', column.className)}>{column.cell(row)}</td>
                     ))}
                     {writeActions.length > 0 && (
                       <td className="actions-cell" onClick={(event) => event.stopPropagation()}>
-                        <button type="button" className="row-menu-trigger" title="Aksi lainnya" onClick={(event) => setContext({ row, x: event.clientX, y: event.clientY })}><Icon name="more" className="size-4" /></button>
+                        <button type="button" className="row-menu-trigger" title="Aksi lainnya" aria-label="Aksi lainnya" onClick={(event) => { const box = event.currentTarget.getBoundingClientRect(); setContext({ row, x: box.left, y: box.bottom + 4 }) }}><Icon name="more" className="size-4" /></button>
                       </td>
                     )}
                   </tr>
@@ -291,11 +304,11 @@ export function ListView<T>({
 
           <div className="list-pager">
             <div className="pager-buttons">
-              <button type="button" onClick={() => setPage(current - 1)} disabled={current === 1} aria-label="Halaman sebelumnya">◀</button>
+              <button type="button" onClick={() => setPage(current - 1)} disabled={current === 1} aria-label="Halaman sebelumnya"><Icon name="chevron" className="size-3.5 rotate-90" /></button>
               {pageNumbers(current, pageCount).map((value, index) => value === 0
                 ? <span key={`gap-${index}`} className="pager-gap">…</span>
                 : <button key={value} type="button" className={cx(value === current && 'is-active')} onClick={() => setPage(value)}>{value}</button>)}
-              <button type="button" onClick={() => setPage(current + 1)} disabled={current === pageCount} aria-label="Halaman berikutnya">▶</button>
+              <button type="button" onClick={() => setPage(current + 1)} disabled={current === pageCount} aria-label="Halaman berikutnya"><Icon name="chevron" className="size-3.5 -rotate-90" /></button>
             </div>
             <label className="pager-size">
               <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))} aria-label="Baris per halaman">
@@ -307,7 +320,7 @@ export function ListView<T>({
       )}
 
       {context && contextActions.length > 0 && (
-        <div ref={contextBox} className="context-menu" style={{ left: contextPosition?.left ?? context.x, top: contextPosition?.top ?? context.y, visibility: contextPosition ? 'visible' : 'hidden' }} role="menu">
+        <div ref={contextBox} className="context-menu" style={{ left: contextPosition?.left ?? context.x, top: contextPosition?.top ?? context.y, visibility: contextPosition ? 'visible' : 'hidden' }} role="menu" onKeyDown={(event) => menuKeyDown(event, () => setContext(null))}>
           {contextActions.map((action, index) => {
             const blocked = action.disabled?.(context.row) || false
             const label = typeof action.label === 'function' ? action.label(context.row) : action.label

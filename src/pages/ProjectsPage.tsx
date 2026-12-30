@@ -7,13 +7,15 @@ import { Badge, PageHeader, MoneyInput } from '../components/ui'
 import { AddButton, DataTable, TablePanel, type Column } from '../components/DataTable'
 import { FormModal, messageOf } from '../components/Modal'
 import { amount } from './ReportsPage'
-
-const statuses: Project['status'][] = ['PLANNED', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED']
+import { DateRange } from '../components/DateRange'
+import { projectStatusLabel, projectStatusLabels } from '../lib/labels'
+import { fromMinor } from '../lib/money'
+import { localToday } from '../lib/period'
 
 type ProfitabilityRow = ProjectProfitabilityReport['rows'][number]
 
-export function ProjectsPage({ onNotice }: { onNotice: (message: string) => void }) {
-  const today = new Date().toISOString().slice(0, 10)
+export function ProjectsPage({ scale, onNotice }: { scale: number; onNotice: (message: string) => void }) {
+  const today = localToday()
   const [projects, setProjects] = useState<Project[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   const [report, setReport] = useState<ProjectProfitabilityReport | null>(null)
@@ -73,7 +75,7 @@ export function ProjectsPage({ onNotice }: { onNotice: (message: string) => void
   const columns: Array<Column<ProfitabilityRow>> = [
     { header: 'Kode', className: 'mono', width: '120px', cell: (row) => row.code },
     { header: 'Proyek', cell: (row) => <><strong>{row.name}</strong>{row.billed_percent && <small className="block">Tertagih {row.billed_percent}%</small>}</> },
-    { header: 'Status', cell: (row) => <Badge tone={row.status === 'ACTIVE' ? 'success' : row.status === 'CANCELLED' ? 'warning' : 'neutral'}>{row.status}</Badge> },
+    { header: 'Status', cell: (row) => <Badge tone={row.status === 'ACTIVE' ? 'success' : row.status === 'CANCELLED' ? 'warning' : 'neutral'}>{projectStatusLabel(row.status)}</Badge> },
     { header: 'Nilai kontrak', align: 'right', className: 'mono', cell: (row) => amount(row.contract_value) },
     { header: 'Pendapatan', align: 'right', className: 'mono', cell: (row) => amount(row.revenue) },
     { header: 'Biaya', align: 'right', className: 'mono', cell: (row) => amount(row.cost) },
@@ -89,35 +91,16 @@ export function ProjectsPage({ onNotice }: { onNotice: (message: string) => void
   return (
     <section>
       <PageHeader
-        eyebrow="JOB COSTING"
         title="Proyek"
-        description="Tandai pendapatan dan biaya dengan proyek, lalu baca laba per proyek beserta selisih terhadap anggaran."
+        description="Lihat laba setiap proyek. Pilih proyeknya saat membuat dokumen atau jurnal."
         action={<AddButton onClick={() => { setEditor({ project: null }); setFormError(null) }}>Proyek baru</AddButton>}
       />
 
-      <div className="panel form-panel">
-        <div className="security-heading">
-          <div><h2>Periode laporan</h2><p>Pendapatan dan biaya masuk ke proyek ketika jurnal atau dokumen diberi proyek.</p></div>
-          <div className="date-filter">
-            <label>Dari<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label>
-            <label>Sampai<input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></label>
-          </div>
-        </div>
-        {report && (
-          <div className="stat-strip !mb-0">
-            <div><span>Pendapatan</span><strong className="mono">{amount(report.total_revenue)}</strong></div>
-            <div><span>Biaya</span><strong className="mono">{amount(report.total_cost)}</strong></div>
-            <div><span>Margin</span><strong className="mono">{amount(report.total_margin)}{report.total_margin_percent && ` · ${report.total_margin_percent}%`}</strong></div>
-          </div>
-        )}
-      </div>
-
       <TablePanel
         title="Laba per proyek"
-        description="Angka berasal dari jurnal yang telah diposting pada periode terpilih."
         badge={`${projects.length} proyek`}
-        badgeTone="info"
-        action={<AddButton onClick={() => { setEditor({ project: null }); setFormError(null) }}>Proyek baru</AddButton>}
+        className="!mt-0"
+        toolbar={<DateRange start={startDate} end={endDate} onStart={setStartDate} onEnd={setEndDate} />}
       >
         <DataTable
           columns={columns}
@@ -125,7 +108,7 @@ export function ProjectsPage({ onNotice }: { onNotice: (message: string) => void
           keyOf={(row) => row.project_id}
           loading={loading}
           emptyIcon="project"
-          empty="Belum ada proyek. Buat proyek untuk mulai menandai pendapatan dan biaya."
+          empty="Belum ada proyek."
           rowActions={[
             {
               label: 'Ubah proyek',
@@ -149,9 +132,8 @@ export function ProjectsPage({ onNotice }: { onNotice: (message: string) => void
       <FormModal
         open={editor !== null}
         formKey={editing?.id ?? 'new-project'}
-        eyebrow={editing ? 'UBAH PROYEK' : 'PROYEK BARU'}
         title={editing ? `Ubah proyek ${editing.code}` : 'Proyek baru'}
-        description="Kode proyek dipakai sebagai identitas pada dokumen dan tidak dapat diubah setelah dibuat."
+        description="Kode proyek tidak bisa diubah setelah disimpan."
         submitLabel={editing ? 'Simpan perubahan' : 'Buat proyek'}
         busy={saving}
         error={formError}
@@ -165,20 +147,20 @@ export function ProjectsPage({ onNotice }: { onNotice: (message: string) => void
         <div className="form-row">
           <label>Mulai<input type="date" name="start_date" defaultValue={editing?.start_date ?? ''} /></label>
           <label>Selesai<input type="date" name="end_date" defaultValue={editing?.end_date ?? ''} /></label>
-          <label>Status<select name="status" defaultValue={editing?.status ?? 'ACTIVE'}>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label>
+          <label>Status<select name="status" defaultValue={editing?.status ?? 'ACTIVE'}>{Object.entries(projectStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>
         <div className="form-row">
-          <label>Nilai kontrak<MoneyInput name="contract_value" defaultValue={String(editing?.contract_value_minor ?? 0)} /></label>
-          <label>Anggaran biaya<MoneyInput name="budget_cost" defaultValue={String(editing?.budget_cost_minor ?? 0)} /></label>
+          <label>Nilai kontrak<MoneyInput name="contract_value" defaultValue={String(fromMinor(editing?.contract_value_minor ?? 0, scale))} /></label>
+          <label>Anggaran biaya<MoneyInput name="budget_cost" defaultValue={String(fromMinor(editing?.budget_cost_minor ?? 0, scale))} /></label>
         </div>
         <label>Pelanggan
           <select name="contact_id" defaultValue={editing?.contact_id ?? ''}>
             <option value="">Tanpa pelanggan</option>
-            {contacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}</option>)}
+            {contacts.filter((contact) => contact.type !== 'SUPPLIER').map((contact) => <option key={contact.id} value={contact.id}>{contact.name}</option>)}
           </select>
         </label>
         <label>Catatan<input name="notes" defaultValue={editing?.notes ?? ''} /></label>
-        <p className="modal-note">Selisih anggaran positif berarti biaya masih di bawah anggaran. Ubah status menjadi COMPLETED atau CANCELLED untuk menutup proyek.</p>
+        <p className="modal-note">Ubah status menjadi Selesai atau Dibatalkan untuk menutup proyek.</p>
       </FormModal>
     </section>
   )

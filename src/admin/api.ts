@@ -46,6 +46,10 @@ export async function subscriptions(page: number, search: string, status: string
 export async function changeSubscription(id: string, action: 'extend' | 'deactivate', days: number, reason: string) {
   await client.patch(`/subscriptions/${encodeURIComponent(id)}`, { action, days, reason })
 }
+export async function adminPasswordReset(id: string, reason: string) {
+  const { data } = await client.post<{ data: { email: string; reset_token: string; expires_at: string } }>(`/organizations/${encodeURIComponent(id)}/password-reset`, { reason })
+  return data.data
+}
 export async function adminOrders(id: string, signal?: AbortSignal) {
   const { data } = await client.get<{ data: BillingHistoryOrder[] }>(`/organizations/${encodeURIComponent(id)}/orders`, { signal })
   return data.data

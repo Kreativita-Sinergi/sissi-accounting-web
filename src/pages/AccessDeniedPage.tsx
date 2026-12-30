@@ -10,7 +10,6 @@ export function AccessDeniedPage({ tile, role }: { tile: MenuTile; role: Organiz
   return (
     <section>
       <PageHeader
-        eyebrow="AKSES DITOLAK"
         title={tile.label}
         description="Peran Anda tidak memiliki wewenang untuk membuka halaman ini."
       />

@@ -35,3 +35,15 @@ export const decimal = (value: string) => {
 export function lineTotal(line: DocumentLine) {
   return decimal(line.quantity) * decimal(line.unit_price) * (1 - decimal(line.discount) / 100)
 }
+
+/** Kurs yang diketik pengguna ("16500.25") menjadi pecahan persis untuk server. */
+export function rateToFraction(value: string): { numerator: number; denominator: number } {
+  const [whole, fraction = ''] = value.trim().split('.')
+  const digits = fraction.replace(/0+$/, '').slice(0, 6)
+  return { numerator: Number(`${whole || '0'}${digits}`), denominator: 10 ** digits.length }
+}
+
+/** Pecahan kurs dari server menjadi angka yang bisa dibaca: 1650025/100 → 16.500,25. */
+export function formatRate(numerator: number, denominator: number) {
+  return (numerator / denominator).toLocaleString('id-ID', { maximumFractionDigits: 6 })
+}

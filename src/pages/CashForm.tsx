@@ -10,14 +10,14 @@ import { useTabHandle } from '../store/tabs'
 import type { Account, Contact } from '../types/accounting'
 import type { CashTransaction } from '../types/operations'
 import type { CashTransactionInput } from '../api/operations'
+import { localToday as today } from '../lib/period'
 
 type Line = { id: string; account_id: string; description: string; amount: string }
 
 const lineId = () => Math.random().toString(36).slice(2, 10)
 const emptyLine = (): Line => ({ id: lineId(), account_id: '', description: '', amount: '0' })
-const today = () => new Date().toISOString().slice(0, 10)
 
-const titles = { RECEIPT: 'Kas Masuk', PAYMENT: 'Kas Keluar', TRANSFER: 'Transfer Kas & Bank' } as const
+const titles = { RECEIPT: 'Kas masuk', PAYMENT: 'Kas keluar', TRANSFER: 'Transfer kas & bank' } as const
 
 /**
  * Form Kas Masuk / Kas Keluar / Transfer Kas & Bank mengikuti pola FORM
@@ -54,7 +54,7 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
   const [dirty, setDirty] = useState(false)
   const [saved, setSaved] = useState<CashTransaction | null>(null)
 
-  const label = saved?.number ?? (initial ? `Ubah ${initial.number}` : 'Data Baru')
+  const label = saved?.number ?? (initial ? `Ubah ${initial.number}` : `${titles[kind]} baru`)
   useTabHandle(dirty, label)
 
   const isTransfer = kind === 'TRANSFER'
@@ -128,8 +128,8 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
   }
 
   const panels: IconTab[] = [
-    { key: 'lines', label: isTransfer ? 'Nilai Transfer' : 'Rincian', icon: 'journal' },
-    { key: 'info', label: 'Info', icon: 'empty' },
+    { key: 'lines', label: isTransfer ? 'Nilai transfer' : 'Rincian', icon: 'journal' },
+    { key: 'info', label: 'Info lain', icon: 'empty' },
   ]
 
   return (
@@ -141,13 +141,13 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
         {
           icon: 'check', label: 'Simpan', primary: true, items: [
             { label: 'Simpan', onSelect: () => void save(false), disabled: (saving && 'Sedang menyimpan…') || (Boolean(saved) && 'Transaksi ini sudah tersimpan') },
-            ...(initial ? [] : [{ label: 'Simpan & Baru', onSelect: () => void save(true), disabled: (saving && 'Sedang menyimpan…') || (Boolean(saved) && 'Transaksi ini sudah tersimpan') }]),
+            ...(initial ? [] : [{ label: 'Simpan & buat lagi', onSelect: () => void save(true), disabled: (saving && 'Sedang menyimpan…') || (Boolean(saved) && 'Transaksi ini sudah tersimpan') }]),
           ],
         },
         {
           icon: 'more', label: 'Lainnya', items: [
             { label: 'Kosongkan rincian', onSelect: () => { setLines([emptyLine()]); setDirty(true) }, disabled: isTransfer && 'Transfer tidak memakai rincian baris' },
-            { label: 'Lihat Jurnal', onSelect: () => onNotice(saved ? `Jurnal ${saved.number} sudah diposting; buka Buku Besar untuk rinciannya.` : ''), disabled: !saved && 'Tersedia setelah transaksi tersimpan' },
+            { label: 'Lihat jurnal', onSelect: () => onNotice(saved ? `Jurnal ${saved.number} sudah diposting; buka Buku Besar untuk rinciannya.` : ''), disabled: !saved && 'Tersedia setelah transaksi tersimpan' },
           ],
         },
       ]} />}
@@ -199,8 +199,7 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
           )}
           <label className="doc-field">Nomor <b>*</b>
             <span className="flex items-center gap-1.5">
-              <button type="button" className="tool-icon" title="Nomor otomatis" disabled>A</button>
-              <input value={saved?.number ?? `Otomatis (${kind === 'RECEIPT' ? 'KM' : kind === 'PAYMENT' ? 'KK' : 'TKB'})`} disabled />
+              <input aria-label="Nomor" value={saved?.number ?? `Otomatis (${kind === 'RECEIPT' ? 'KM' : kind === 'PAYMENT' ? 'KK' : 'TKB'})`} disabled />
             </span>
           </label>
         </div>
@@ -234,11 +233,12 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
           ) : (
             <div className="line-grid">
               <div className="line-picker">
+                <strong>Rincian <b>*</b></strong>
                 <AccountSelect
                   actionMode
-                  className="max-w-md flex-1"
+                  className="line-picker-select is-end"
                   options={lineAccountOptions}
-                  placeholder="Ketik kode/nama akun lawan untuk tambah baris…"
+                  placeholder="Tambah dari akun"
                   ariaLabel="Cari atau pilih akun lawan"
                   onChange={(pickedId) => {
                     if (!pickedId) return
@@ -251,14 +251,13 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
                   }}
                 />
                 <button type="button" onClick={() => { setDirty(true); setLines((current) => [...current, emptyLine()]) }}><Icon name="plus" /> Baris</button>
-                <strong>Rincian <b>*</b></strong>
               </div>
-              <div className="table-wrap">
+              <div className="table-wrap line-wrap">
                 <table className="line-table">
                   <thead>
                     <tr>
-                      <th>Akun</th>
-                      <th>Keterangan</th>
+                      <th style={{ minWidth: '190px' }}>Akun</th>
+                      <th style={{ minWidth: '180px' }}>Keterangan</th>
                       <th className="number" style={{ width: '160px' }}>Jumlah</th>
                       <th style={{ width: '34px' }}><span className="sr-only">Hapus</span></th>
                     </tr>
@@ -285,7 +284,7 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
                     )}
                     {lines.map((line, index) => (
                       <tr key={line.id}>
-                        <td>
+                        <td className="is-wide" data-label="Akun">
                           <AccountSelect
                             value={line.account_id}
                             onChange={(pickedId) => updateLine(index, { account_id: pickedId })}
@@ -295,9 +294,9 @@ export function CashForm({ kind, scale, initial, cashAccounts, accounts, contact
                             ariaLabel={`Akun baris ${index + 1}`}
                           />
                         </td>
-                        <td><input value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} placeholder="Keterangan baris" /></td>
-                        <td><MoneyInput className="number" value={line.amount} onChange={(value) => updateLine(index, { amount: value })} /></td>
-                        <td>
+                        <td className="is-wide" data-label="Keterangan"><input aria-label={`Keterangan baris ${index + 1}`} value={line.description} onChange={(event) => updateLine(index, { description: event.target.value })} placeholder="Keterangan baris" /></td>
+                        <td data-label="Jumlah"><MoneyInput className="number" aria-label={`Jumlah baris ${index + 1}`} value={line.amount} onChange={(value) => updateLine(index, { amount: value })} /></td>
+                        <td className="line-remove-cell">
                           <button type="button" className="line-remove" onClick={() => { setDirty(true); setLines((current) => current.filter((_, position) => position !== index)) }} disabled={lines.length === 1} aria-label="Hapus baris">
                             <Icon name="close" />
                           </button>

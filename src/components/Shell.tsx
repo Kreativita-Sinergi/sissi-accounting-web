@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { IdentityProfile } from '../api/auth'
-import { modules, moduleOf, type MenuModule, type MenuTile, type PageKey } from '../lib/menu'
+import { availableModules, moduleOf, type MenuModule, type MenuTile, type PageKey } from '../lib/menu'
 import { useAccess } from '../lib/rbac'
 import { useTaxModules } from '../lib/taxModules'
 import type { Tab } from '../store/tabs'
@@ -199,6 +199,7 @@ export function Shell({
   onReorder,
   profile,
   onLogout,
+  billing,
   children,
 }: {
   tabs: Tab[]
@@ -209,6 +210,8 @@ export function Shell({
   onReorder?: (from: number, to: number) => void
   profile: IdentityProfile
   onLogout: () => void
+  /** Status langganan pemilik, tampil di top bar. */
+  billing?: ReactNode
   children: ReactNode
 }) {
   // Flyout dirender lewat portal: icon rail dapat menggulir, dan panel yang
@@ -228,7 +231,7 @@ export function Shell({
   // RBAC: modul dan ubin yang tidak berwenang tidak ditampilkan sama sekali,
   // sehingga pengguna tidak menemui halaman yang pasti ditolak backend.
   const visibleModules = useMemo(
-    () => modules
+    () => availableModules
       .map((module) => ({ ...module, tiles: module.tiles.filter((item) => can(item.view) && shows(item.feature)) }))
       .filter((module) => module.tiles.length > 0),
     [can, shows],
@@ -296,6 +299,7 @@ export function Shell({
           <img src="/brand/sissi-mark.svg" alt="Sissi" />
           <strong>Sissi<span>Accounting</span></strong>
         </div>
+        {billing}
         <div className="topbar-tools">
           <button type="button" title="Cari menu (Ctrl+K)" aria-label="Cari menu" onClick={() => setPalette(true)}><Icon name="search" /></button>
           <button type="button" title="Bantuan" aria-label="Bantuan" onClick={() => onOpen('system.help')}><Icon name="help" /></button>
@@ -303,7 +307,7 @@ export function Shell({
         </div>
         <div className="topbar-org">
           <span>{profile.organization_name}</span>
-          <small>IDR · Indonesia · {role?.label ?? profile.role_code}</small>
+          <small>{role?.label ?? profile.role_code}</small>
         </div>
         <button type="button" className="topbar-avatar" onClick={() => setLogoutOpen(true)} aria-label={`Keluar dari akun ${profile.full_name}`} aria-haspopup="dialog" title={`${profile.full_name} — keluar dari akun`}>
           {profile.full_name.slice(0, 1).toUpperCase()}
@@ -362,11 +366,11 @@ export function Shell({
         {flyout && createPortal(
           <div className="flyout" role="menu" ref={flyoutRef} style={{ left: flyout.left, top: flyout.top }}>
             <h2>{flyout.module.label}</h2>
-            <div className="flyout-tiles" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(flyout.module.tiles.length, 2), 4)}, 100px)` }}>
+            <div className="flyout-tiles" style={{ '--kolom': Math.min(Math.max(flyout.module.tiles.length, 2), 4) } as CSSProperties}>
               {flyout.module.tiles.map((tile) => (
                 <button key={`${flyout.module.id}-${tile.key}-${tile.label}`} type="button" role="menuitem" className={cx('tile', `tile-${tile.group}`)} onClick={() => openTile(tile)} title={tile.hint}>
                   <Icon name={tile.icon} />
-                  <span>{tile.label}</span>
+                  <span>{tile.label.replace('/', '/\u200b')}</span>
                 </button>
               ))}
             </div>

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Button, PageHeader, cx } from '../components/ui'
-import { modules, requestTab, type MenuTile, type PageKey } from '../lib/menu'
+import { availableModules, requestTab, type MenuTile, type PageKey } from '../lib/menu'
 import { RETENTION_DAYS } from '../lib/notifications'
 import { useAccess } from '../lib/rbac'
+import { SUPPORT_EMAIL } from '../lib/support'
 import { useTaxModules } from '../lib/taxModules'
 import { useTabHandle } from '../store/tabs'
 
@@ -29,10 +30,10 @@ const workflows: Array<{ title: string; steps: Array<{ label: string; key: PageK
     steps: [
       { label: 'Buat gudang', key: 'inventory.warehouse', detail: 'Cukup sekali, misalnya kode UTAMA dengan nama Gudang Utama.' },
       { label: 'Buat barang', key: 'inventory.item', detail: 'Cukup sekali per barang. Pilih jenis Barang persediaan. Stok awal tidak perlu diisi bila barangnya baru akan dibeli.' },
-      { label: 'Buat pemasok', key: 'purchase.vendor', detail: 'Klik Kontak baru dan pilih tipe Supplier. Untuk pembelian eceran cukup satu, misalnya “Pemasok Umum”.' },
-      { label: 'Buat faktur pembelian', key: 'purchase.invoice', detail: 'Klik Dokumen baru, pilih Pemasok dan Gudang di bagian atas, isi barang, kuantitas, dan harga, lalu Simpan.' },
-      { label: 'Ajukan, lalu selesaikan faktur', key: 'purchase.invoice', detail: 'Di daftar faktur klik ⋮ → Ajukan dokumen, lalu ⋮ → Selesaikan dokumen. Stok dan jurnal baru tercatat setelah diselesaikan.' },
-      { label: 'Catat pembayarannya', key: 'purchase.payment', detail: 'Cari nomor fakturnya, klik ⋮ → Catat pembayaran, lalu pilih Kas atau Bank. Beli tunai: catat di tanggal yang sama. Beli tempo: catat saat dibayar.' },
+      { label: 'Buat pemasok', key: 'purchase.vendor', detail: 'Klik Tambah pemasok. Untuk pembelian eceran cukup satu, misalnya “Pemasok Umum”.' },
+      { label: 'Buat faktur pembelian', key: 'purchase.invoice', detail: 'Klik Buat faktur pembelian, pilih Pemasok dan Gudang di bagian atas, isi barang, kuantitas, dan harga, lalu Simpan.' },
+      { label: 'Ajukan, lalu selesaikan faktur', key: 'purchase.invoice', detail: 'Di daftar faktur klik titik tiga di ujung baris, pilih Ajukan dokumen, lalu Selesaikan dokumen. Stok dan jurnal baru tercatat setelah diselesaikan.' },
+      { label: 'Catat pembayarannya', key: 'purchase.payment', detail: 'Cari nomor fakturnya, klik Bayar, lalu pilih Kas atau Bank. Beli tunai: catat di tanggal yang sama. Beli tempo: catat saat dibayar.' },
     ],
   },
   {
@@ -50,14 +51,14 @@ const workflows: Array<{ title: string; steps: Array<{ label: string; key: PageK
     steps: [
       { label: 'Terbitkan pesanan pembelian', key: 'purchase.order' },
       { label: 'Catat penerimaan barang', key: 'purchase.receipt', detail: 'Hanya bila barang datang lebih dulu daripada fakturnya. Pilih gudang, lalu ajukan dan selesaikan.' },
-      { label: 'Catat faktur pembelian', key: 'purchase.invoice', detail: 'Bila sudah ada Penerimaan Barang, tarik lewat “Ambil dari dokumen hulu” supaya stok tidak tercatat dua kali.' },
+      { label: 'Catat faktur pembelian', key: 'purchase.invoice', detail: 'Bila sudah ada Penerimaan Barang, tarik lewat “Ambil dari dokumen sebelumnya” supaya stok tidak tercatat dua kali.' },
       { label: 'Bayar utang pemasok', key: 'purchase.payment' },
     ],
   },
   {
     title: 'Menutup periode',
     steps: [
-      { label: 'Cocokkan mutasi bank', key: 'cash.reconcile' },
+      { label: 'Cocokkan mutasi dengan rekening koran', key: 'cash.reconcile', detail: 'Unggah mutasi CSV atau Excel dari internet banking, lalu selesaikan rekonsiliasinya.' },
       { label: 'Periksa buku besar per akun', key: 'gl.ledger' },
       { label: 'Sesuaikan persediaan bila perlu', key: 'inventory.adjustment' },
       { label: 'Cetak laporan keuangan', key: 'reports.list' },
@@ -76,15 +77,14 @@ const shortcuts: Array<[string, string]> = [
 
 const faq: Array<[string, string]> = [
   ['Apakah harus membuat Penerimaan Barang sebelum Faktur Pembelian?', 'Tidak. Bila barang dan faktur datang bersamaan, langsung buat Faktur Pembelian dan pilih gudangnya; stok masuk dari faktur itu. Penerimaan Barang dipakai bila barang datang lebih dulu, dan fakturnya nanti ditarik dari penerimaan tersebut.'],
-  ['Apa beda Ajukan dan Selesaikan dokumen?', 'Ajukan mengubah draft menjadi dokumen terbuka, atau mengirimnya ke antrean approval bila perlu persetujuan. Selesaikan mencatat stok dan jurnalnya, dan tidak dapat dibatalkan. Keduanya ada di menu ⋮ pada baris dokumen.'],
-  ['Bagaimana memperbaiki dokumen yang salah isi?', 'Dokumen yang sudah tersimpan tidak dapat diubah. Selama belum diselesaikan, pilih ⋮ → Batalkan dokumen lalu buat yang baru. Faktur yang sudah selesai dikoreksi lewat dokumen retur.'],
-  ['Kenapa sebagian menu tidak muncul?', 'Menu disaring menurut peran Anda. Menu yang tidak berwenang dibuka tidak ditampilkan, dan backend tetap menolaknya walau alamatnya dibuka langsung. Minta pemilik akun mengubah peran di Pengaturan → Peran & Hak Akses.'],
-  ['Kenapa halaman tertentu bertanda “data belum terhubung”?', 'Tata letaknya sudah selesai, tetapi endpoint backend modul itu masih dibangun bertahap. Tombol simpannya sengaja dimatikan agar tidak ada data yang terlihat tersimpan padahal tidak.'],
-  ['Bagaimana notifikasi dihitung?', `Notifikasi dirangkum dari data yang ada: antrean persetujuan, dokumen lewat atau mendekati jatuh tempo, draf yang mengendap, stok minus atau di bawah minimum, undangan tim yang belum diterima, dan langkah persiapan yang belum tuntas. Kejadian yang lebih tua dari ${RETENTION_DAYS} hari — approval, draf, dan undangan — tidak lagi ditampilkan. Dokumen yang lewat jatuh tempo, stok bermasalah, dan langkah persiapan tetap muncul selama belum diberesi.`],
-  ['Bagaimana mengunduh semua data saya?', 'Buka Perusahaan → Info Perusahaan, lalu Unduh semua data. Hasilnya satu file Excel. Tombol ini hanya untuk pemilik organisasi dan tetap bisa dipakai setelah masa langganan berakhir.'],
+  ['Apa beda Ajukan dan Selesaikan dokumen?', 'Ajukan membuat draf siap diproses, atau mengirimnya untuk disetujui bila ada aturan persetujuan. Selesaikan mencatat stok dan jurnalnya, dan tidak dapat dibatalkan. Keduanya ada di menu titik tiga pada baris dokumen.'],
+  ['Bagaimana memperbaiki dokumen yang salah isi?', 'Dokumen yang sudah tersimpan tidak dapat diubah. Selama belum diselesaikan, pilih Batalkan dokumen di menu titik tiga, lalu buat yang baru. Faktur yang sudah selesai dikoreksi lewat dokumen retur.'],
+  ['Kenapa sebagian menu tidak muncul?', 'Menu disaring menurut peran Anda. Menu di luar wewenang Anda tidak ditampilkan dan tidak bisa dibuka lewat alamat langsung. Minta pemilik akun mengubahnya di Pengaturan → Hak Akses.'],
+  ['Bagaimana notifikasi dihitung?', `Notifikasi dirangkum dari data yang ada: antrean persetujuan, dokumen lewat atau mendekati jatuh tempo, draf yang mengendap, stok minus atau di bawah minimum, undangan tim yang belum diterima, dan langkah persiapan yang belum tuntas. Persetujuan, draf, dan undangan yang lebih tua dari ${RETENTION_DAYS} hari tidak lagi ditampilkan. Dokumen yang lewat jatuh tempo, stok bermasalah, dan langkah persiapan tetap muncul selama belum diberesi.`],
+  ['Bagaimana mengunduh semua data saya?', 'Buka Perusahaan → Info Perusahaan, lalu Unduh semua data. Hasilnya satu file Excel. Tombol ini hanya untuk pemilik akun dan tetap bisa dipakai setelah masa langganan berakhir.'],
   ['Bagaimana memasukkan faktur pajak dan bukti potong ke Coretax?', 'Isi NPWP perusahaan di Pengaturan Pajak dan NPWP atau NIK pada data pelanggan dan pemasok, masing-masing 16 angka. Lalu buka Pajak → PPN atau PPh Potong/Pungut, pilih masa pajaknya, dan klik Unduh file Coretax. File XML-nya diimpor di Coretax; penandatanganan dan pelaporan tetap di sana.'],
   ['Tab saya hilang setelah membuka banyak halaman.', 'Strip tab menahan paling banyak 15 tab. Saat penuh, tab terlama yang tidak berisi perubahan akan ditutup sendiri. Tab dengan perubahan belum disimpan tidak pernah ditutup otomatis.'],
-  ['Data apa yang tersimpan di peramban?', 'Hanya preferensi tampilan — menu yang baru dibuka, saringan dan kolom daftar, serta tanda notifikasi yang sudah dibaca. Seluruh data akuntansi tersimpan di server.'],
+  ['Data apa yang tersimpan di peramban?', 'Hanya pengaturan tampilan, seperti menu yang baru dibuka, saringan, kolom daftar, dan tanda notifikasi yang sudah dibaca. Seluruh data akuntansi tersimpan di server.'],
 ]
 
 export function HelpPage() {
@@ -100,7 +100,7 @@ export function HelpPage() {
     return terms.every((term) => haystack.includes(term))
   }
 
-  const guides = useMemo(() => modules
+  const guides = useMemo(() => availableModules
     .map((module) => ({ ...module, tiles: module.tiles.filter((tile) => can(tile.view) && shows(tile.feature) && match(module.label, tile.label, tile.hint)) }))
     .filter((module) => module.tiles.length > 0), [can, shows, terms])
 
@@ -112,7 +112,6 @@ export function HelpPage() {
   return (
     <section className="help-page">
       <PageHeader
-        eyebrow="Bantuan"
         title="Panduan pemakaian"
         description="Cari menu, ikuti alur kerja pokok, dan lihat pintasan papan ketik. Klik nama menu mana pun untuk langsung membukanya sebagai tab."
         action={<Button variant="secondary" icon="check" onClick={() => requestTab('settings.setup')}>Buka panduan persiapan</Button>}
@@ -120,7 +119,7 @@ export function HelpPage() {
 
       <label className="help-search">
         <Icon name="search" />
-        <input value={query} placeholder="Cari bantuan — misal: faktur, jatuh tempo, pintasan…" onChange={(event) => setQuery(event.target.value)} />
+        <input value={query} placeholder="Cari bantuan, misalnya jatuh tempo" onChange={(event) => setQuery(event.target.value)} />
         {query && <button type="button" onClick={() => setQuery('')} aria-label="Kosongkan pencarian"><Icon name="close" /></button>}
       </label>
 
@@ -202,7 +201,7 @@ export function HelpPage() {
         <h2>Dukungan</h2>
         <div className="panel help-card help-support">
           <p>
-            Masih tersangkut? Kirim surel ke <a href="mailto:sissikreatifteknologi@gmail.com">sissikreatifteknologi@gmail.com</a> dan sertakan nama menu,
+            Masih tersangkut? Kirim surel ke <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> dan sertakan nama menu,
             langkah yang Anda lakukan, serta pesan galat yang muncul.
           </p>
           <dl>

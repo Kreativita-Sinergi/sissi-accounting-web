@@ -4,7 +4,7 @@ import {
   listItems, listUnitConversions, listUnits, listWarehouses, saveUnitConversion,
   setItemActive, setUnitActive, setWarehouseActive, updateUnit, updateWarehouse,
 } from '../api/operations'
-import { Badge, Button, EmptyState, PageHeader } from '../components/ui'
+import { Badge, EmptyState, PageHeader } from '../components/ui'
 import { AddButton, DataTable, StatusPill, TablePanel, type Column } from '../components/DataTable'
 import { ListView, type ListColumn } from '../components/ListView'
 import { listItemsPaged } from '../api/operations'
@@ -23,7 +23,14 @@ const itemTypeLabels: Record<Item['item_type'], string> = {
   SERVICE: 'Jasa',
 }
 
-export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNotice: (value: string) => void }) {
+type ProductFocus = 'item' | 'warehouse' | 'unit'
+const pageCopy: Record<ProductFocus, { title: string; description: string }> = {
+  item: { title: 'Barang & jasa', description: 'Semua yang Anda jual, beli, atau simpan sebagai stok.' },
+  warehouse: { title: 'Gudang', description: 'Tempat menyimpan stok. Satu gudang sudah cukup untuk mulai.' },
+  unit: { title: 'Satuan barang', description: 'Satuan hitung barang, misalnya pcs, kg, atau dus.' },
+}
+
+export function ProductsPage({ focus, accounts, onNotice }: { focus: ProductFocus; accounts: Account[]; onNotice: (value: string) => void }) {
   const [units, setUnits] = useState<Unit[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
@@ -81,7 +88,7 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
   const editingWarehouse = warehouseEditor?.warehouse ?? null
   const unitLabel = (id: string) => { const unit = units.find((candidate) => candidate.id === id); return unit ? `${unit.code} · ${unit.name}` : '—' }
 
-  // Katalog produk dipaginasi server-side; daftar penuh tetap dimuat untuk
+  // Katalog barang dipaginasi server-side; daftar penuh tetap dimuat untuk
   // kebutuhan dropdown konversi satuan dan modal persediaan.
   const itemList = useServerList('items', listItemsPaged, {
     defaultSort: 'sku',
@@ -91,7 +98,7 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
   const unitColumns: Array<Column<Unit>> = [
     { header: 'Kode', className: 'mono', width: '110px', cell: (unit) => unit.code },
     { header: 'Nama', cell: (unit) => <strong>{unit.name}</strong> },
-    { header: 'Presisi', align: 'right', cell: (unit) => `${unit.precision} desimal` },
+    { header: 'Desimal', align: 'right', cell: (unit) => unit.precision },
     { header: 'Status', cell: (unit) => <StatusPill active={unit.is_active} /> },
   ]
 
@@ -105,7 +112,7 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
     { sortable: true, key: 'sku', header: 'SKU', className: 'mono', width: '130px', sortValue: (item) => item.sku, cell: (item) => item.sku },
     { sortable: true, key: 'name', header: 'Nama', sortValue: (item) => item.name, cell: (item) => <><strong>{item.name}</strong><small className="block">{unitLabel(item.base_unit_id)}</small></> },
     { sortable: true, key: 'type', header: 'Jenis', sortValue: (item) => item.item_type, cell: (item) => <span className="type-tag">{itemTypeLabels[item.item_type]}</span> },
-    { key: 'costing', header: 'Biaya', width: '90px', cell: (item) => <span className="type-tag">{item.costing_method === 'FIFO' ? 'FIFO' : 'AVG'}</span> },
+    { key: 'costing', header: 'Metode biaya', width: '120px', cell: (item) => <span className="type-tag">{item.costing_method === 'FIFO' ? 'FIFO' : 'Rata-rata'}</span> },
     { key: 'lots', header: 'Batch', width: '90px', optional: true, cell: (item) => item.track_lots ? <Badge tone="info">Lot</Badge> : <span className="text-slate-400">—</span> },
     { key: 'serials', header: 'No. Seri', width: '90px', optional: true, cell: (item) => item.track_serials ? <Badge tone="info">Seri</Badge> : <span className="text-slate-400">—</span> },
     { sortable: true, key: 'status', header: 'Status', width: '110px', sortValue: (item) => item.is_active ? 1 : 0, cell: (item) => <StatusPill active={item.is_active} /> },
@@ -116,7 +123,7 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
     const rows = await fetchAllPages(listItemsPaged, { filters: { type: typeFilter, status: statusFilter }, search: itemList.search, sort: 'sku', order: 'asc' })
     downloadCsv('barang-dan-jasa.csv', ['SKU', 'Nama', 'Jenis', 'Metode biaya', 'Lacak lot', 'Lacak seri', 'Aktif'],
       rows.map((item) => [item.sku, item.name, itemTypeLabels[item.item_type], item.costing_method, item.track_lots ? 'Ya' : 'Tidak', item.track_serials ? 'Ya' : 'Tidak', item.is_active ? 'Ya' : 'Tidak']))
-    onNotice(`${rows.length} produk diekspor ke CSV.`)
+    onNotice(`${rows.length} baris diunduh ke file CSV.`)
   }
 
   function openItemForm(item: Item | null) {
@@ -146,17 +153,14 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
   return (
     <section>
       <PageHeader
-        eyebrow="MASTER DATA"
-        title="Produk dan gudang"
-        description="Satuan, barang, jasa, serta lokasi stok terkelola sebagai master data mandiri."
-        action={<div className="page-actions">
-          <Button variant="secondary" icon="plus" onClick={() => { setUnitEditor({ unit: null }); setFormError(null) }}>Satuan</Button>
-          <Button variant="secondary" icon="plus" onClick={() => { setWarehouseEditor({ warehouse: null }); setFormError(null) }}>Gudang</Button>
-          <AddButton onClick={() => openItemForm(null)} disabled={activeUnits.length === 0} title={activeUnits.length === 0 ? 'Buat satuan lebih dulu' : undefined}>Produk baru</AddButton>
-        </div>}
+        title={pageCopy[focus].title}
+        description={pageCopy[focus].description}
+        action={focus === 'unit'
+          ? <AddButton onClick={() => { setUnitEditor({ unit: null }); setFormError(null) }}>Tambah satuan</AddButton>
+          : focus === 'warehouse' && <AddButton onClick={() => { setWarehouseEditor({ warehouse: null }); setFormError(null) }}>Tambah gudang</AddButton>}
       />
 
-      <ListView
+      {focus === 'item' && <ListView
         storageKey="items"
         columns={itemColumns}
         rows={itemList.rows}
@@ -165,16 +169,16 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
         server={itemList.server}
         search={itemList.search}
         onSearch={itemList.setSearch}
-        searchPlaceholder="Cari SKU, nama, atau jenis produk"
+        searchPlaceholder="Cari SKU atau nama"
         onCreate={() => openItemForm(null)}
-        createLabel="Produk baru"
+        createLabel="Tambah barang atau jasa"
         createDisabled={activeUnits.length === 0}
-        createTitle={activeUnits.length === 0 ? 'Buat satuan lebih dulu' : 'Produk baru'}
+        createTitle={activeUnits.length === 0 ? 'Buat satuan lebih dulu' : 'Tambah barang atau jasa'}
         onRefresh={() => { void refresh(); void itemList.reload() }}
         onImport={() => requestTab('settings.import')}
         onExport={() => void exportItems()}
         onPrint={() => window.print()}
-        empty={itemList.error ?? (items.length === 0 ? 'Belum ada produk. Buat satuan lebih dulu, lalu tambahkan produk.' : 'Tidak ada produk yang cocok dengan filter.')}
+        empty={itemList.error ?? (items.length === 0 ? 'Belum ada barang atau jasa.' : 'Tidak ada yang cocok dengan pencarian atau saringan.')}
         filters={[
           {
             key: 'type',
@@ -185,7 +189,7 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
           },
           {
             key: 'status',
-            label: 'Aktif',
+            label: 'Status',
             value: statusFilter,
             onChange: setStatusFilter,
             options: [{ value: 'ALL', label: 'Semua' }, { value: 'ACTIVE', label: 'Aktif' }, { value: 'INACTIVE', label: 'Nonaktif' }],
@@ -195,18 +199,15 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
           { label: 'Ubah', icon: 'edit', onSelect: (item) => openItemForm(item) },
           { label: (item) => item.is_active ? 'Nonaktifkan' : 'Aktifkan', icon: 'power', onSelect: itemStatus.open },
           { label: 'Atur konversi satuan', icon: 'refresh', onSelect: (item) => { void loadConversions(item.id); setConversionOpen(true); setFormError(null) } },
-          { label: 'Hapus permanen', icon: 'trash', danger: true, onSelect: itemRemoval.open, disabled: (item) => item.is_active && 'Nonaktifkan produk lebih dulu' },
+          { label: 'Hapus permanen', icon: 'trash', danger: true, onSelect: itemRemoval.open, disabled: (item) => item.is_active && 'Nonaktifkan barang lebih dulu' },
         ]}
         onRowOpen={(item) => openItemForm(item)}
-      />
+      />}
 
-      <div className="split-grid mt-4.5">
-        <TablePanel
-          title="Satuan"
-          description="Unit of measure yang dipakai produk."
+      {focus === 'unit' && <TablePanel
+          title="Daftar satuan"
           badge={`${units.length} satuan`}
           className="!mt-0"
-          action={<Button variant="secondary" icon="plus" onClick={() => { setUnitEditor({ unit: null }); setFormError(null) }}>Tambah</Button>}
         >
           <DataTable
             columns={unitColumns}
@@ -220,14 +221,12 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
               { label: 'Hapus permanen', icon: 'trash', danger: true, onSelect: unitRemoval.open, disabled: (unit) => unit.is_active && 'Nonaktifkan satuan lebih dulu' },
             ]}
           />
-        </TablePanel>
+        </TablePanel>}
 
-        <TablePanel
-          title="Lokasi stok"
-          description="Gudang operasional perusahaan."
+      {focus === 'warehouse' && <TablePanel
+          title="Daftar gudang"
           badge={`${warehouses.length} gudang`}
           className="!mt-0"
-          action={<Button variant="secondary" icon="plus" onClick={() => { setWarehouseEditor({ warehouse: null }); setFormError(null) }}>Tambah</Button>}
         >
           <DataTable
             columns={warehouseColumns}
@@ -241,17 +240,15 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
               { label: 'Hapus permanen', icon: 'trash', danger: true, onSelect: warehouseRemoval.open, disabled: (warehouse) => warehouse.is_active && 'Nonaktifkan gudang lebih dulu' },
             ]}
           />
-        </TablePanel>
-      </div>
+        </TablePanel>}
 
       {/* ---- Unit modal ---- */}
       <FormModal
         open={unitEditor !== null}
         formKey={editingUnit?.id ?? 'new-unit'}
         size="sm"
-        eyebrow="SATUAN"
         title={editingUnit ? `Ubah satuan ${editingUnit.code}` : 'Satuan baru'}
-        description="Satuan dipakai sebagai unit dasar produk dan pada konversi satuan."
+        description="Satuan dipilih saat menambahkan barang."
         submitLabel={editingUnit ? 'Simpan perubahan' : 'Simpan satuan'}
         busy={saving}
         error={formError}
@@ -269,9 +266,9 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
           <label>Kode<input name="code" placeholder="PCS" defaultValue={editingUnit?.code} required /></label>
           <label>Nama<input name="name" placeholder="Pieces" defaultValue={editingUnit?.name} required /></label>
         </div>
-        <label>Presisi
+        <label>Angka di belakang koma
           <select name="precision" defaultValue={String(editingUnit?.precision ?? 0)}>
-            <option value="0">0 desimal</option><option value="2">2 desimal</option><option value="6">6 desimal</option>
+            <option value="0">Tidak ada (1 pcs)</option><option value="2">Dua angka (1,25 kg)</option><option value="6">Enam angka</option>
           </select>
         </label>
       </FormModal>
@@ -281,9 +278,8 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
         open={warehouseEditor !== null}
         formKey={editingWarehouse?.id ?? 'new-warehouse'}
         size="sm"
-        eyebrow="GUDANG"
         title={editingWarehouse ? `Ubah gudang ${editingWarehouse.code}` : 'Gudang baru'}
-        description="Gudang menjadi lokasi saldo stok, transfer, dan opname."
+        description="Gudang dipilih saat barang masuk, keluar, dipindahkan, atau dihitung."
         submitLabel={editingWarehouse ? 'Simpan perubahan' : 'Simpan gudang'}
         busy={saving}
         error={formError}
@@ -309,9 +305,8 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
         open={conversionOpen}
         formKey={conversionItem}
         size="md"
-        eyebrow="KONVERSI SATUAN"
         title={`Konversi satuan ${items.find((item) => item.id === conversionItem)?.sku ?? ''}`}
-        description="Satu satuan alternatif dinyatakan sebagai pecahan satuan dasar, misalnya 1 lusin = 12/1 pcs."
+        description="Isi berapa satuan dasar dalam satu satuan lain. Contoh: 1 lusin berisi 12 pcs, jadi isi 12 dan 1."
         submitLabel="Simpan konversi"
         busy={saving}
         error={formError}
@@ -334,16 +329,16 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
               ))}
             </select>
           </label>
-          <label>Pembilang<input name="numerator" type="number" min={1} defaultValue={12} required /></label>
-          <label>Penyebut<input name="denominator" type="number" min={1} defaultValue={1} required /></label>
+          <label>Isi satuan dasar<input name="numerator" type="number" min={1} defaultValue={12} required /></label>
+          <label>Untuk setiap<input name="denominator" type="number" min={1} defaultValue={1} required /></label>
         </div>
         {conversions.length === 0
-          ? <EmptyState icon="refresh">Belum ada konversi untuk produk ini.</EmptyState>
+          ? <EmptyState icon="ruler">Belum ada konversi untuk barang ini.</EmptyState>
           : <div className="table-wrap">
               <table>
                 <thead><tr><th>Satuan</th><th className="number">Isi dalam satuan dasar</th></tr></thead>
                 <tbody>{conversions.map((conversion) => (
-                  <tr key={conversion.unit_id}><td>{unitLabel(conversion.unit_id)}</td><td className="number mono">{conversion.numerator} / {conversion.denominator}</td></tr>
+                  <tr key={conversion.unit_id}><td>{unitLabel(conversion.unit_id)}</td><td className="number mono">{conversion.denominator === 1 ? conversion.numerator : `${conversion.numerator} / ${conversion.denominator}`}</td></tr>
                 ))}</tbody>
               </table>
             </div>}
@@ -359,8 +354,8 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
         onClose={unitStatus.close}
         onConfirm={() => unitStatus.run((unit) => setUnitActive(unit.id, !unit.is_active).then(refresh))}
         description={unitStatus.target?.is_active
-          ? <>Satuan <strong>{unitStatus.target.code}</strong> tidak akan muncul lagi saat memilih satuan dasar produk. Penonaktifan ditolak jika masih dipakai produk aktif.</>
-          : <>Satuan <strong>{unitStatus.target?.code}</strong> kembali dapat dipilih pada produk baru.</>}
+          ? <>Satuan <strong>{unitStatus.target.code}</strong> tidak akan muncul lagi saat memilih satuan dasar barang. Penonaktifan ditolak jika masih dipakai barang aktif.</>
+          : <>Satuan <strong>{unitStatus.target?.code}</strong> kembali dapat dipilih pada barang baru.</>}
       />
       <ConfirmDialog
         open={unitRemoval.target !== null}
@@ -372,7 +367,7 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
         error={unitRemoval.error}
         onClose={unitRemoval.close}
         onConfirm={() => unitRemoval.run((unit) => deleteUnit(unit.id).then(refresh))}
-        description={<>Satuan <strong>{unitRemoval.target?.code} · {unitRemoval.target?.name}</strong> akan dihapus permanen. Penghapusan ditolak jika satuan masih dipakai produk, konversi satuan, atau baris dokumen.</>}
+        description={<>Satuan <strong>{unitRemoval.target?.code} · {unitRemoval.target?.name}</strong> akan dihapus permanen. Penghapusan ditolak jika satuan masih dipakai barang, konversi satuan, atau baris dokumen.</>}
       />
 
       <ConfirmDialog
@@ -402,20 +397,20 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
 
       <ConfirmDialog
         open={itemStatus.target !== null}
-        title={itemStatus.target?.is_active ? 'Nonaktifkan produk?' : 'Aktifkan produk?'}
+        title={itemStatus.target?.is_active ? 'Nonaktifkan barang?' : 'Aktifkan barang?'}
         confirmLabel={itemStatus.target?.is_active ? 'Nonaktifkan' : 'Aktifkan'}
         busy={itemStatus.busy}
         error={itemStatus.error}
         onClose={itemStatus.close}
         onConfirm={() => itemStatus.run((item) => setItemActive(item.id, !item.is_active).then(refresh))}
         description={itemStatus.target?.is_active
-          ? <>Produk <strong>{itemStatus.target.sku} · {itemStatus.target.name}</strong> tidak akan muncul pada dokumen baru. Riwayat transaksi dan saldo stok tetap utuh.</>
-          : <>Produk <strong>{itemStatus.target?.sku} · {itemStatus.target?.name}</strong> kembali dapat dipilih pada dokumen baru.</>}
+          ? <>Barang <strong>{itemStatus.target.sku} · {itemStatus.target.name}</strong> tidak akan muncul pada dokumen baru. Riwayat transaksi dan saldo stok tetap utuh.</>
+          : <>Barang <strong>{itemStatus.target?.sku} · {itemStatus.target?.name}</strong> kembali dapat dipilih pada dokumen baru.</>}
       />
       <ConfirmDialog
         open={itemRemoval.target !== null}
         tone="danger"
-        title="Hapus produk permanen?"
+        title="Hapus barang permanen?"
         confirmLabel="Hapus permanen"
         confirmationWord={itemRemoval.target?.sku}
         confirmationHint={<>Ketik SKU <strong>{itemRemoval.target?.sku}</strong> untuk konfirmasi</>}
@@ -423,7 +418,7 @@ export function ProductsPage({ accounts, onNotice }: { accounts: Account[]; onNo
         error={itemRemoval.error}
         onClose={itemRemoval.close}
         onConfirm={() => itemRemoval.run((item) => deleteItem(item.id).then(refresh))}
-        description={<>Produk <strong>{itemRemoval.target?.sku} · {itemRemoval.target?.name}</strong> akan dihapus permanen. Penghapusan ditolak jika produk pernah dipakai dokumen, saldo stok, pergerakan stok, atau reservasi.</>}
+        description={<>Barang <strong>{itemRemoval.target?.sku} · {itemRemoval.target?.name}</strong> akan dihapus permanen. Penghapusan ditolak jika barang pernah dipakai dokumen, saldo stok, pergerakan stok, atau reservasi.</>}
       />
     </section>
   )

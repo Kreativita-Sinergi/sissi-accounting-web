@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { modules, systemTiles, type MenuTile, type PageKey } from '../lib/menu'
+import { availableModules, systemTiles, type MenuTile, type PageKey } from '../lib/menu'
 import { useAccess } from '../lib/rbac'
 import { useTaxModules } from '../lib/taxModules'
 import { Icon } from './Icon'
@@ -10,7 +10,7 @@ type Entry = MenuTile & { module: string }
 
 /** Semua ubin menu, diberi nama modulnya agar hasil pencarian punya konteks. */
 const allEntries: Entry[] = [
-  ...modules.flatMap((module) => module.tiles.map((tile) => ({ ...tile, module: module.label }))),
+  ...availableModules.flatMap((module) => module.tiles.map((tile) => ({ ...tile, module: module.label }))),
   ...systemTiles.map((tile) => ({ ...tile, module: 'Sistem' })),
 ]
 
@@ -120,7 +120,8 @@ export function MenuSearch({ open, onClose, onOpenTile }: { open: boolean; onClo
           <input
             ref={inputRef}
             value={query}
-            placeholder="Cari menu — misal: faktur, jurnal, pemasok…"
+            aria-label="Cari menu"
+            placeholder="Cari menu, misalnya faktur"
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown') { event.preventDefault(); setCursor((value) => Math.min(value + 1, results.length - 1)) }

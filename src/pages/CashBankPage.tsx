@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { amendCashTransaction, cashAccountHistory, createCashTransaction, getCashTransaction, listCashTransactionsPaged, voidCashTransaction } from '../api/operations'
 import { listBankAccounts, listContacts } from '../api/accounting'
+import { DateRange } from '../components/DateRange'
 import { Badge, PageHeader } from '../components/ui'
 import { ListView, type ListColumn } from '../components/ListView'
 import { ConfirmDialog, Modal, messageOf, useConfirm } from '../components/Modal'
@@ -12,17 +13,17 @@ import { formatDate, formatMinor } from '../lib/money'
 import type { Account } from '../types/accounting'
 import type { BankAccount, Contact } from '../types/accounting'
 import type { CashHistoryRow, CashTransaction } from '../types/operations'
+import { localToday as today, monthStart } from '../lib/period'
 
 export type CashKind = 'RECEIPT' | 'PAYMENT' | 'TRANSFER'
 
 const kindLabels: Record<CashKind, string> = {
-  RECEIPT: 'Kas Masuk',
-  PAYMENT: 'Kas Keluar',
-  TRANSFER: 'Transfer Kas & Bank',
+  RECEIPT: 'Kas masuk',
+  PAYMENT: 'Kas keluar',
+  TRANSFER: 'Transfer kas & bank',
 }
+const createLabels: Record<CashKind, string> = { RECEIPT: 'Catat kas masuk', PAYMENT: 'Catat kas keluar', TRANSFER: 'Catat transfer' }
 
-const today = () => new Date().toISOString().slice(0, 10)
-const monthStart = () => `${new Date().toISOString().slice(0, 7)}-01`
 
 /**
  * Modul Kas & Bank (Accurate): daftar transaksi kas per jenis, form pencatatan
@@ -88,8 +89,8 @@ export function CashBankPage({ kind, scale, accounts, onNotice }: {
           onSaved={(saved, again) => {
             void list.reload()
             onNotice(editing
-              ? `${editing.number} dibatalkan dan diganti ${saved.number}; jurnal koreksinya sudah diposting.`
-              : `${label} ${saved.number} tersimpan dan jurnalnya sudah diposting.`)
+              ? `${editing.number} dibatalkan dan diganti ${saved.number}.`
+              : `${label} ${saved.number} tersimpan.`)
             if (!again) { setEditing(null); setView('list') }
           }}
         />
@@ -122,11 +123,10 @@ export function CashBankPage({ kind, scale, accounts, onNotice }: {
   return (
     <section>
       <PageHeader
-        eyebrow="KAS & BANK"
         title={label}
         description={kind === 'TRANSFER'
-          ? 'Pindah dana antar rekening kas dan bank; biaya transfer langsung dibebankan ke akun biaya.'
-          : `Setiap ${label.toLowerCase()} langsung membentuk jurnal, jadi saldo kas dan buku besar selalu sinkron.`}
+          ? 'Pindahkan uang antar rekening. Biaya transfer ikut tercatat.'
+          : `Jurnal dibuat otomatis setiap kali ${label.toLowerCase()} disimpan.`}
       />
       <ListView
         storageKey={`cash-${kind}`}
@@ -139,9 +139,9 @@ export function CashBankPage({ kind, scale, accounts, onNotice }: {
         onSearch={list.setSearch}
         searchPlaceholder="Cari nomor atau keterangan"
         onCreate={() => { setEditing(null); setView('form') }}
-        createLabel="Data Baru"
+        createLabel={createLabels[kind]}
         createDisabled={cashAccounts.length === 0}
-        createTitle={cashAccounts.length === 0 ? 'Buat akun kas/bank lebih dulu' : 'Data Baru'}
+        createTitle={cashAccounts.length === 0 ? 'Buat akun kas atau bank dulu' : createLabels[kind]}
         onRefresh={() => void list.reload()}
         onPrint={() => window.print()}
         empty={list.error ?? `Belum ada ${label.toLowerCase()}.`}
@@ -184,11 +184,11 @@ export function CashBankPage({ kind, scale, accounts, onNotice }: {
         onConfirm={() => cancellation.run(async (row) => {
           await voidCashTransaction(row.id, `Pembatalan ${row.number}`)
           await list.reload()
-          onNotice(`${row.number} dibatalkan lewat jurnal pembalik.`)
+          onNotice(`${row.number} dibatalkan.`)
         })}
         description={<>
-          <strong>{cancellation.target?.number}</strong> akan ditandai batal dan sistem membuat jurnal pembalik.
-          Jurnal aslinya tetap tersimpan karena buku besar bersifat append-only.
+          <strong>{cancellation.target?.number}</strong> akan ditandai batal dan nilainya dinolkan lewat jurnal pembatalan.
+          Jurnal aslinya tetap tersimpan sebagai riwayat.
         </>}
       />
     </section>
@@ -285,7 +285,6 @@ function CashDetail({ transaction, scale, accountLabel, onClose }: {
     <Modal
       open
       size="lg"
-      eyebrow={kindLabels[transaction.kind]}
       title={transaction.number}
       description={`${formatDate(transaction.transaction_date)} · ${transaction.status === 'POSTED' ? 'sudah diposting ke buku besar' : 'dibatalkan lewat jurnal pembalik'}`}
       onClose={onClose}
@@ -352,11 +351,21 @@ function BankHistory({ accounts, scale, accountLabel }: {
     return () => { cancelled = true }
   }, [accountId, startDate, endDate])
 
+  // Baris pertama membawa saldo berjalan, jadi saldo sebelum rentang bisa dihitung balik.
+  const opening = rows.length > 0 ? rows[0].balance_minor - rows[0].debit_minor + rows[0].credit_minor : 0
   const visible = rows.filter((row) => `${row.journal_number} ${row.description}`.toLowerCase().includes(search.trim().toLowerCase()))
 
   return (
     <section>
-      <PageHeader eyebrow="KAS & BANK" title="Histori Bank" description="Mutasi rekening kas dan bank beserta saldo berjalannya, langsung dari buku besar." />
+      <PageHeader title="Histori bank" description="Uang masuk dan keluar setiap rekening, beserta saldonya." />
+      {rows.length > 0 && !error && (
+        <dl className="history-balance">
+          <div><dt>Saldo awal</dt><dd className="mono">{formatMinor(opening, scale)}</dd></div>
+          <div><dt>Masuk</dt><dd className="mono">{formatMinor(rows.reduce((sum, row) => sum + row.debit_minor, 0), scale)}</dd></div>
+          <div><dt>Keluar</dt><dd className="mono">{formatMinor(rows.reduce((sum, row) => sum + row.credit_minor, 0), scale)}</dd></div>
+          <div><dt>Saldo akhir</dt><dd className="mono">{formatMinor(rows[rows.length - 1].balance_minor, scale)}</dd></div>
+        </dl>
+      )}
       <ListView
         storageKey="cash-history"
         columns={[
@@ -381,13 +390,7 @@ function BankHistory({ accounts, scale, accountLabel }: {
           onChange: setAccountId,
           options: accounts.map((account) => ({ value: account.id, label: accountLabel(account.id) })),
         }]}
-        extraToolbar={
-          <span className="flex items-center gap-1.5">
-            <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className="!min-h-8 !w-36" aria-label="Tanggal awal" />
-            <span className="text-[11px] text-[color:var(--fg-muted)]">s/d</span>
-            <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} className="!min-h-8 !w-36" aria-label="Tanggal akhir" />
-          </span>
-        }
+        extraToolbar={<DateRange start={startDate} end={endDate} onStart={setStartDate} onEnd={setEndDate} />}
       />
     </section>
   )

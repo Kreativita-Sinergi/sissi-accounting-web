@@ -49,7 +49,7 @@ export function AttachmentsModal({
   }
 
   return (
-    <Modal open={open} eyebrow="LAMPIRAN" title={`Lampiran ${title}`} description="Berkas pendukung dokumen, maksimal 25 MB per berkas." onClose={onClose}>
+    <Modal open={open} title={`Lampiran ${title}`} description="Berkas pendukung dokumen, maksimal 25 MB per berkas." onClose={onClose}>
       {error && <p className="modal-error">{error}</p>}
       <div className="mb-3 flex items-center gap-2">
         <input

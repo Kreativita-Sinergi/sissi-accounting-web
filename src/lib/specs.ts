@@ -1,4 +1,5 @@
 import type { IconName } from '../components/Icon'
+import { localToday } from './period'
 
 /**
  * Spesifikasi layar hasil observasi Accurate Online. Layar yang backend-nya
@@ -28,7 +29,7 @@ export type Spec =
   | { kind: 'master'; tabs: Array<{ label: string; sections: Section[] }> }
   | { kind: 'info'; title: string; body: string; action?: string }
 
-const date = (label: string, required = true): Field => ({ label, type: 'date', required, value: new Date().toISOString().slice(0, 10) })
+const date = (label: string, required = true): Field => ({ label, type: 'date', required, value: localToday() })
 const lookup = (label: string, required = false): Field => ({ label, type: 'lookup', required, placeholder: 'Cari/Pilih…' })
 const text = (label: string, required = false): Field => ({ label, type: 'text', required })
 
@@ -211,12 +212,6 @@ export const specs: Record<string, Spec> = {
     header: [lookup('Dari Akun', true), lookup('Ke Akun', true), date('Tanggal')],
     panels: [{ key: 'general', label: 'Informasi umum', icon: 'journal', fields: [{ label: 'Jumlah', type: 'number', required: true }, { label: 'Biaya Transfer', type: 'number' }, { label: 'Keterangan', type: 'textarea', full: true }] }],
     columns: [],
-  },
-  'cash.reconcile': {
-    kind: 'list',
-    filters: [{ label: 'Akun Bank', type: 'lookup' }, { label: 'Periode', type: 'date' }],
-    actions: ['Rekonsiliasi'],
-    columns: [{ label: 'Tanggal' }, { label: 'Nomor' }, { label: 'Keterangan' }, { label: 'Debit', align: 'right' }, { label: 'Kredit', align: 'right' }, { label: 'Status' }],
   },
   'cash.history': {
     kind: 'list',

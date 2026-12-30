@@ -8,13 +8,18 @@ import type { Account, AccountMapping, BankAccount } from '../types/accounting'
 import { Button, PageHeader } from '../components/ui'
 import { AddButton, DataTable, StatusPill, TablePanel, type Column } from '../components/DataTable'
 import { ConfirmDialog, FormModal, messageOf, useConfirm } from '../components/Modal'
+import { mappingLabel, sourceSystemLabel } from '../lib/labels'
 import { BankAccountFields } from '../components/BankAccountFields'
 
-/**
- * `focus="bank"` dipakai menu Akun Kas & Bank: hanya daftar rekening, tanpa
- * dimensi dan pemetaan yang tidak ada hubungannya dengan menambah rekening.
- */
-export function AdvancedPage({ accounts, focus, onNotice }: { accounts: Account[]; focus?: 'bank'; onNotice: (value: string) => void }) {
+type AdvancedFocus = 'bank' | 'department' | 'mapping'
+const pageCopy: Record<AdvancedFocus, { title: string; description: string }> = {
+  bank: { title: 'Akun kas & bank', description: 'Tambahkan setiap rekening perusahaan. Tiap rekening punya akun sendiri, jadi saldonya terpisah.' },
+  department: { title: 'Departemen', description: 'Penanda untuk mengelompokkan transaksi menurut departemen atau cabang.' },
+  mapping: { title: 'Akun otomatis', description: 'Akun yang dipakai saat faktur, pembayaran, dan stok dijurnal otomatis.' },
+}
+
+/** Tiga menu memakai halaman ini; masing-masing hanya menampilkan bagiannya sendiri. */
+export function AdvancedPage({ accounts, focus, onNotice }: { accounts: Account[]; focus: AdvancedFocus; onNotice: (value: string) => void }) {
   const [banks, setBanks] = useState<BankAccount[]>([])
   const [dimensions, setDimensions] = useState<Dimension[]>([])
   const [mappings, setMappings] = useState<AccountMapping[]>([])
@@ -60,7 +65,7 @@ export function AdvancedPage({ accounts, focus, onNotice }: { accounts: Account[
   const bankColumns: Array<Column<BankAccount>> = [
     { header: 'Rekening', cell: (bank) => <><strong>{bank.name}</strong><small className="block">{bank.bank_name ?? 'Bank belum diisi'}</small></> },
     { header: 'Nomor', className: 'mono', cell: (bank) => bank.account_number ?? '—' },
-    { header: 'Akun', className: 'mono', cell: (bank) => accountLabel(bank.account_id) },
+    { header: 'Akun', cell: (bank) => accountLabel(bank.account_id) },
     { header: 'Mata uang', cell: (bank) => bank.currency_code },
     { header: 'Status', cell: (bank) => <StatusPill active={bank.is_active} /> },
   ]
@@ -72,75 +77,55 @@ export function AdvancedPage({ accounts, focus, onNotice }: { accounts: Account[
   ]
 
   const mappingColumns: Array<Column<AccountMapping>> = [
-    { header: 'Sumber', cell: (mapping) => mapping.source_system },
-    { header: 'Mapping', className: 'mono', cell: (mapping) => mapping.mapping_key },
-    { header: 'Akun', className: 'mono', cell: (mapping) => accountLabel(mapping.account_id) },
+    { header: 'Dipakai untuk', cell: (mapping) => <strong>{mappingLabel(mapping.mapping_key)}</strong> },
+    { header: 'Berlaku pada', cell: (mapping) => sourceSystemLabel(mapping.source_system) },
+    { header: 'Akun', cell: (mapping) => accountLabel(mapping.account_id) },
   ]
 
   return (
     <section>
-      {focus === 'bank'
-        ? <PageHeader title="Akun kas & bank" description="Tambahkan setiap rekening perusahaan. Satu rekening punya satu akun sendiri, sehingga saldo dan rekonsiliasinya terpisah." />
-        : <PageHeader
-            title="Kas, dimensi, dan portabilitas data"
-            description="Rekening bank, pemetaan akun, dan dimensi untuk membelah laporan."
-            action={<Button variant="secondary" icon="download" onClick={() => void downloadExport('accounts')}>Ekspor daftar akun</Button>}
-          />}
+      <PageHeader
+        title={pageCopy[focus].title}
+        description={pageCopy[focus].description}
+        action={focus === 'bank' ? <AddButton onClick={() => { setBankEditor({ bank: null }); setFormError(null) }}>Tambah rekening</AddButton>
+          : focus === 'department' ? <AddButton onClick={() => { setDimensionEditor({ dimension: null }); setFormError(null) }}>Tambah departemen</AddButton>
+            : <Button variant="secondary" icon="download" onClick={() => void downloadExport('accounts')}>Unduh daftar akun</Button>}
+      />
 
-      <TablePanel
-        title="Rekening bank"
-        description="Boleh lebih dari satu, termasuk beberapa rekening di bank yang sama."
-        badge={`${banks.length} rekening`}
-        badgeTone="info"
-        className="!mt-0"
-        action={<AddButton onClick={() => { setBankEditor({ bank: null }); setFormError(null) }}>Rekening bank</AddButton>}
-      >
+      {focus === 'bank' && <TablePanel title="Daftar rekening" badge={`${banks.length} rekening`} className="!mt-0">
         <DataTable
           columns={bankColumns}
           rows={banks}
           keyOf={(bank) => bank.id}
           loading={loading}
           emptyIcon="bankAdd"
-          empty="Belum ada rekening. Tambahkan rekening pertama lewat tombol di atas."
+          empty="Belum ada rekening."
           rowActions={[
             { label: 'Ubah', icon: 'edit', onSelect: (bank) => { setBankEditor({ bank }); setFormError(null) } },
             { label: (bank) => bank.is_active ? 'Nonaktifkan' : 'Aktifkan', icon: 'power', onSelect: bankStatus.open },
             { label: 'Hapus permanen', icon: 'trash', danger: true, onSelect: bankRemoval.open, disabled: (bank) => bank.is_active && 'Nonaktifkan rekening lebih dulu' },
           ]}
         />
-      </TablePanel>
+      </TablePanel>}
 
-      {focus !== 'bank' && <div className="split-grid mt-4.5">
-        <TablePanel
-          title="Dimensi laporan"
-          description="Dimensi analitik untuk membelah laporan."
-          badge={`${dimensions.length} dimensi`}
-          className="!mt-0"
-          action={<Button variant="secondary" icon="plus" onClick={() => { setDimensionEditor({ dimension: null }); setFormError(null) }}>Dimensi baru</Button>}
-        >
+      {focus === 'department' && <TablePanel title="Daftar departemen" badge={`${dimensions.length} departemen`} className="!mt-0">
           <DataTable
             columns={dimensionColumns}
             rows={dimensions}
             keyOf={(dimension) => dimension.id}
             loading={loading}
-            empty="Belum ada dimensi laporan."
+            empty="Belum ada departemen."
             rowActions={[
               { label: 'Ubah', icon: 'edit', onSelect: (dimension) => { setDimensionEditor({ dimension }); setFormError(null) } },
               { label: (dimension) => dimension.is_active ? 'Nonaktifkan' : 'Aktifkan', icon: 'power', onSelect: dimensionStatus.open },
-              { label: 'Hapus permanen', icon: 'trash', danger: true, onSelect: dimensionRemoval.open, disabled: (dimension) => dimension.is_active && 'Nonaktifkan dimensi lebih dulu' },
+              { label: 'Hapus permanen', icon: 'trash', danger: true, onSelect: dimensionRemoval.open, disabled: (dimension) => dimension.is_active && 'Nonaktifkan departemen lebih dulu' },
             ]}
           />
-        </TablePanel>
+      </TablePanel>}
 
-        <TablePanel
-          title="Mapping sumber"
-          description="Aturan akun untuk dokumen terintegrasi."
-          badge={`${mappings.length} mapping`}
-          className="!mt-0"
-        >
-          <DataTable columns={mappingColumns} rows={mappings} keyOf={(mapping) => mapping.id} loading={loading} empty="Belum ada mapping sumber." />
-        </TablePanel>
-      </div>}
+      {focus === 'mapping' && <TablePanel title="Daftar akun otomatis" badge={`${mappings.length} aturan`} className="!mt-0">
+        <DataTable columns={mappingColumns} rows={mappings} keyOf={(mapping) => mapping.id} loading={loading} empty="Belum ada aturan akun otomatis." />
+      </TablePanel>}
 
       {/* ---- Bank account modal ---- */}
       <FormModal
@@ -179,10 +164,9 @@ export function AdvancedPage({ accounts, focus, onNotice }: { accounts: Account[
         open={dimensionEditor !== null}
         formKey={editingDimension?.id ?? 'new-dimension'}
         size="sm"
-        eyebrow="DIMENSI"
-        title={editingDimension ? `Ubah dimensi ${editingDimension.code}` : 'Dimensi laporan baru'}
-        description="Dimensi dipakai untuk menandai baris jurnal agar laporan dapat dibelah per proyek, departemen, atau cabang."
-        submitLabel={editingDimension ? 'Simpan perubahan' : 'Tambah dimensi'}
+        title={editingDimension ? `Ubah departemen ${editingDimension.code}` : 'Tambah departemen'}
+        description="Kode dipakai sebagai singkatan, misalnya MKT untuk Marketing."
+        submitLabel={editingDimension ? 'Simpan perubahan' : 'Tambah departemen'}
         busy={saving}
         error={formError}
         onClose={() => setDimensionEditor(null)}
@@ -191,13 +175,13 @@ export function AdvancedPage({ accounts, focus, onNotice }: { accounts: Account[
             const input = { code: String(values.get('code')), name: String(values.get('name')) }
             return editingDimension ? updateDimension(editingDimension.id, input) : createDimension(input)
           },
-          editingDimension ? 'Dimensi berhasil diperbarui.' : 'Dimensi laporan berhasil dibuat.',
+          editingDimension ? 'Departemen berhasil diperbarui.' : 'Departemen berhasil dibuat.',
           () => setDimensionEditor(null),
         )}
       >
         <div className="form-row">
-          <label>Kode<input name="code" placeholder="PROJECT" defaultValue={editingDimension?.code} required /></label>
-          <label>Nama<input name="name" placeholder="Project" defaultValue={editingDimension?.name} required /></label>
+          <label>Kode<input name="code" placeholder="MKT" defaultValue={editingDimension?.code} required /></label>
+          <label>Nama<input name="name" placeholder="Marketing" defaultValue={editingDimension?.name} required /></label>
         </div>
       </FormModal>
 
@@ -230,27 +214,27 @@ export function AdvancedPage({ accounts, focus, onNotice }: { accounts: Account[
 
       <ConfirmDialog
         open={dimensionStatus.target !== null}
-        title={dimensionStatus.target?.is_active ? 'Nonaktifkan dimensi?' : 'Aktifkan dimensi?'}
+        title={dimensionStatus.target?.is_active ? 'Nonaktifkan departemen?' : 'Aktifkan departemen?'}
         confirmLabel={dimensionStatus.target?.is_active ? 'Nonaktifkan' : 'Aktifkan'}
         busy={dimensionStatus.busy}
         error={dimensionStatus.error}
         onClose={dimensionStatus.close}
         onConfirm={() => dimensionStatus.run((dimension) => setDimensionActive(dimension.id, !dimension.is_active).then(refresh))}
         description={dimensionStatus.target?.is_active
-          ? <>Dimensi <strong>{dimensionStatus.target.code}</strong> tidak akan tersedia untuk penandaan jurnal baru. Penandaan lama tetap terbaca di laporan.</>
-          : <>Dimensi <strong>{dimensionStatus.target?.code}</strong> kembali dapat dipakai menandai jurnal baru.</>}
+          ? <>Departemen <strong>{dimensionStatus.target.code}</strong> tidak akan tersedia untuk penandaan jurnal baru. Penandaan lama tetap terbaca di laporan.</>
+          : <>Departemen <strong>{dimensionStatus.target?.code}</strong> kembali dapat dipakai menandai jurnal baru.</>}
       />
       <ConfirmDialog
         open={dimensionRemoval.target !== null}
         tone="danger"
-        title="Hapus dimensi permanen?"
+        title="Hapus departemen permanen?"
         confirmLabel="Hapus permanen"
         confirmationWord={dimensionRemoval.target?.code}
         busy={dimensionRemoval.busy}
         error={dimensionRemoval.error}
         onClose={dimensionRemoval.close}
         onConfirm={() => dimensionRemoval.run((dimension) => deleteDimension(dimension.id).then(refresh))}
-        description={<>Dimensi <strong>{dimensionRemoval.target?.code} · {dimensionRemoval.target?.name}</strong> akan dihapus permanen. Penghapusan ditolak jika dimensi masih punya nilai dimensi atau menandai baris jurnal.</>}
+        description={<>Departemen <strong>{dimensionRemoval.target?.code} · {dimensionRemoval.target?.name}</strong> akan dihapus permanen. Penghapusan ditolak jika departemen masih punya nilai departemen atau menandai baris jurnal.</>}
       />
     </section>
   )

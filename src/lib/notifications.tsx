@@ -1,9 +1,11 @@
+import { formatDate } from './money'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { listApprovals, listDocuments, listInventoryBalances, listInvitations, listItems } from '../api/operations'
 import type { Approval, BusinessDocument, InventoryBalance, Invitation, Item, Onboarding } from '../types/operations'
 import { tileOf, type PageKey } from './menu'
 import { useLedgerRefresh } from './refresh'
 import { useAccess } from './rbac'
+import { roleLabel } from './labels'
 
 /**
  * Pusat notifikasi. Backend belum punya tabel notifikasi tersendiri, jadi
@@ -67,7 +69,8 @@ function daysFromToday(value: string | null): number {
   const time = Date.parse(value)
   if (Number.isNaN(time)) return Number.NaN
   const start = new Date(); start.setHours(0, 0, 0, 0)
-  return Math.round((time - start.getTime()) / DAY)
+  // Dibulatkan ke bawah: jam 4 sore hari ini tetap hari ini, bukan besok.
+  return Math.floor((time - start.getTime()) / DAY)
 }
 
 /** "hari ini", "kemarin", "3 hari lalu" — cukup untuk daftar yang dibaca sekilas. */
@@ -147,7 +150,7 @@ function fromDocuments(documents: BusinessDocument[], hasApprovals: boolean): No
       items.push({
         id: `doc-approval:${document.id}`, tone: 'warning', category: 'approval',
         title: `${name} ${document.number} menunggu persetujuan`,
-        body: 'Dokumen tertahan di antrean approval.', at: document.document_date, target,
+        body: 'Dokumen ini belum disetujui.', at: document.document_date, target,
       })
       continue
     }
@@ -213,7 +216,7 @@ function fromInventory(items: Item[], balances: InventoryBalance[]): Notificatio
       id: `inv-minimum:${itemId}`, tone: 'warning', category: 'inventory',
       title: `Stok di bawah minimum: ${item.name}`,
       body: `Sisa ${quantity} dari batas minimum ${minimum} (${item.sku}).`,
-      target: 'inventory.minimumstock', persistent: true,
+      target: 'inventory.stockbywarehouse', persistent: true,
     })
   }
   return result.slice(0, 40)
@@ -231,7 +234,7 @@ function fromInvitations(invitations: Invitation[]): NotificationItem[] {
         tone: (expired ? 'warning' : 'info') as NotificationTone,
         category: 'team' as const,
         title: expired ? `Undangan ${invitation.email} kedaluwarsa` : `Undangan ${invitation.email} belum diterima`,
-        body: expired ? 'Kirim ulang undangan agar rekan ini bisa masuk.' : `Peran ${invitation.role_code}, berlaku sampai ${relativeTime(invitation.expires_at)}.`,
+        body: expired ? 'Kirim ulang undangan agar rekan ini bisa masuk.' : `Peran ${roleLabel(invitation.role_code)}, berlaku sampai ${formatDate(invitation.expires_at)}.`,
         at: invitation.expires_at,
         target: 'settings.user' as PageKey,
       }
@@ -287,7 +290,7 @@ type NotificationState = {
 const NotificationContext = createContext<NotificationState | null>(null)
 
 export function NotificationProvider({ onboarding, children }: { onboarding: Onboarding | null; children: ReactNode }) {
-  const { can, profile } = useAccess()
+  const { can, profile, loading: accessLoading } = useAccess()
   const [items, setItems] = useState<NotificationItem[]>([])
   const [read, setRead] = useState<string[]>(loadRead)
   const [loading, setLoading] = useState(true)
@@ -295,6 +298,8 @@ export function NotificationProvider({ onboarding, children }: { onboarding: Onb
 
   useEffect(() => {
     if (!profile) { setItems([]); setLoading(false); return }
+    // Sebelum izin diketahui, semua sumber tampak boleh dibuka.
+    if (accessLoading) return
     let cancelled = false
     setLoading(true)
     collect(can, onboarding)
@@ -314,7 +319,7 @@ export function NotificationProvider({ onboarding, children }: { onboarding: Onb
       .catch(() => { if (!cancelled) setItems([]) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [can, onboarding, profile, tick])
+  }, [can, accessLoading, onboarding, profile, tick])
 
   const refresh = useCallback(() => setTick((value) => value + 1), [])
   // Setiap jurnal baru dapat menutup faktur atau menggerakkan stok, jadi

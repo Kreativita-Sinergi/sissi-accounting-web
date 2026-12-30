@@ -1,3 +1,4 @@
+import { DateRange } from '../components/DateRange'
 import { useCallback, useEffect, useState } from 'react'
 import type { Account, AccountType, TrialBalance } from '../types/accounting'
 import type { GeneralLedgerAccount } from '../types/reports'
@@ -16,9 +17,8 @@ import { ListView, type ListColumn } from '../components/ListView'
 import { usePersisted } from '../lib/persist'
 import { ConfirmDialog, FormModal, Modal, messageOf, useConfirm } from '../components/Modal'
 import { CancelledJournalFilter, useShowCancelledJournals } from '../components/CancelledJournalFilter'
+import { localToday as today, monthStart } from '../lib/period'
 
-const today = () => new Date().toISOString().slice(0, 10)
-const monthStart = () => `${new Date().toISOString().slice(0, 7)}-01`
 /** Saldo akhir dihitung sejak transaksi pertama, bukan sejak awal bulan. */
 const beginning = '1900-01-01'
 
@@ -252,7 +252,7 @@ export function AccountsPage({ accounts, scale, onCreate, onUpdate, onStatusChan
         onConfirm={() => removal.run((account) => mutate(() => onDelete(account.id)))}
         description={<>
           <strong>{removal.target?.code} · {removal.target?.name}</strong> akan hilang dari daftar akun dan tindakan ini tidak dapat dibatalkan.
-          Penghapusan ditolak jika akun masih menjadi induk atau pernah dipakai jurnal, mapping, bank, produk, aset, anggaran, maupun data operasional lain.
+          Akun yang masih punya sub-akun atau pernah dipakai transaksi tidak bisa dihapus. Nonaktifkan saja bila sudah tidak dipakai.
         </>}
       />
     </section>
@@ -306,16 +306,13 @@ function AccountDetail({ account, scale, onClose, onEdit }: {
     <Modal
       open
       size="xl"
-      eyebrow="DETAIL AKUN"
       title={`${account.code} · ${account.name}`}
       description={`${accountTypeLabel(account.type)} · saldo normal ${account.normal_balance === 'DEBIT' ? 'Debit' : 'Kredit'}${account.is_system ? ' · akun sistem' : ''}`}
       onClose={onClose}
       footer={<Button variant="secondary" icon="edit" onClick={() => onEdit(account)}>Ubah akun</Button>}
     >
-      <div className="flex items-center gap-1.5 mb-4">
-        <input type="date" value={start} onChange={(event) => setStart(event.target.value)} className="!min-h-8 !w-36" aria-label="Tanggal awal" />
-        <span className="text-[11px] text-[color:var(--fg-muted)]">s/d</span>
-        <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} className="!min-h-8 !w-36" aria-label="Tanggal akhir" />
+      <div className="panel-toolbar !px-0 !pt-0">
+        <DateRange start={start} end={end} onStart={setStart} onEnd={setEnd} />
         <CancelledJournalFilter checked={showCancelled} onChange={setShowCancelled} />
       </div>
 

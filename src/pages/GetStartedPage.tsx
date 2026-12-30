@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createContact, getLocalization, listBankAccounts, listOpeningBalances, postOpeningBalance, saveLocalization, updateSettings, type OpeningBalance } from '../api/accounting'
-import { createInvitation, saveOnboarding } from '../api/operations'
+import { createInvitation, getCompanyProfile, saveOnboarding } from '../api/operations'
 import { AccountSelect } from '../components/AccountSelect'
 import { Icon, type IconName } from '../components/Icon'
 import { ConfirmDialog, messageOf } from '../components/Modal'
@@ -217,13 +217,14 @@ function SaveBar({ saving, saved, dirty, label, children }: { saving: boolean; s
 
 function CompanyStep({ timezone, save, markDirty, ...state }: StepProps & { timezone: string }) {
   const [profile, setProfile] = useState<LocalizationProfile | null>(null)
+  const [companyName, setCompanyName] = useState('')
   const [vat, setVat] = useState(false)
   const [ready, setReady] = useState(false)
   useEffect(() => {
     let cancelled = false
-    void getLocalization().catch(() => null).then((value) => {
+    void Promise.all([getLocalization().catch(() => null), getCompanyProfile().catch(() => null)]).then(([value, company]) => {
       if (cancelled) return
-      setProfile(value); setVat(value?.is_vat_registered ?? false); setReady(true)
+      setProfile(value); setCompanyName(company?.name ?? ''); setVat(value?.is_vat_registered ?? false); setReady(true)
     })
     return () => { cancelled = true }
   }, [])
@@ -241,7 +242,7 @@ function CompanyStep({ timezone, save, markDirty, ...state }: StepProps & { time
   }
   return (
     <form className="setup-form" onSubmit={submit} onChange={markDirty}>
-      <label>Nama perusahaan<input name="legal_name" defaultValue={profile?.legal_name ?? ''} placeholder="PT Contoh Indonesia" autoComplete="organization" required /></label>
+      <label>Nama perusahaan<input name="legal_name" defaultValue={profile?.legal_name || companyName} placeholder="PT Contoh Indonesia" autoComplete="organization" required /></label>
       <label>NPWP (opsional)<input name="tax_identifier" className="mono" inputMode="numeric" defaultValue={profile?.tax_identifier ?? ''} /></label>
       <label className="check-row"><input type="checkbox" checked={vat} onChange={(event) => setVat(event.target.checked)} /><span>Perusahaan sudah dikukuhkan sebagai PKP</span></label>
       {vat && <label>Nomor pengukuhan PKP (opsional)<input name="vat_registration_number" defaultValue={profile?.vat_registration_number ?? ''} /></label>}

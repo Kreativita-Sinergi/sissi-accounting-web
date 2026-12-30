@@ -5,11 +5,11 @@ import { useLedgerRefresh } from '../lib/refresh'
 import { Button, PageHeader } from '../components/ui'
 import { DataTable, SearchInput, TablePanel, type Column } from '../components/DataTable'
 import { CancelledJournalFilter, useShowCancelledJournals } from '../components/CancelledJournalFilter'
+import { messageOf } from '../components/Modal'
 import { LookupField } from '../components/FormShell'
-import { decimal, formatMoney } from '../lib/money'
-
-const today = new Date().toISOString().slice(0, 10)
-const firstDay = `${today.slice(0, 8)}01`
+import { decimal, formatMoney, formatDate } from '../lib/money'
+import { localToday, monthStart } from '../lib/period'
+import { DateRange } from '../components/DateRange'
 
 // Nilai dari API berbentuk desimal mentah ("75000.00"); jumlah desimalnya
 // mengikuti skala mata uang perusahaan.
@@ -17,10 +17,11 @@ const scaleOf = (value: string | undefined) => value?.split('.')[1]?.length ?? 0
 
 export function LedgerPage() {
   const [showCancelled, setShowCancelled] = useShowCancelledJournals()
-  const [start, setStart] = useState(firstDay)
-  const [end, setEnd] = useState(today)
+  const [start, setStart] = useState(() => monthStart())
+  const [end, setEnd] = useState(() => localToday())
   const [rows, setRows] = useState<LedgerRow[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [accounts, setAccounts] = useState<Account[]>([])
   const [accountId, setAccountId] = useState('')
@@ -29,7 +30,9 @@ export function LedgerPage() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    try { setRows(await getLedger(start, end, !showCancelled, accountId)) } finally { setLoading(false) }
+    try { setRows(await getLedger(start, end, !showCancelled, accountId) ?? []); setError(null) }
+    catch (caught) { setRows([]); setError(messageOf(caught, 'Buku besar gagal dimuat.')) }
+    finally { setLoading(false) }
   }, [start, end, showCancelled, accountId])
 
   useEffect(() => { void load() }, [load])
@@ -52,10 +55,10 @@ export function LedgerPage() {
   const closing = accountId && rows.length > 0 ? rows[rows.length - 1].balance : null
 
   const columns: Array<Column<LedgerRow>> = [
-    { header: 'Tanggal', width: '110px', cell: (row) => row.transaction_date.slice(0, 10) },
-    { header: 'Jurnal', className: 'mono', cell: (row) => row.journal_number },
+    { header: 'Tanggal', width: '110px', cell: (row) => formatDate(row.transaction_date) },
+    { header: 'Nomor jurnal', className: 'mono', cell: (row) => row.journal_number },
     { header: 'Akun', cell: (row) => <><strong>{row.account_code}</strong><small className="block">{row.account_name}</small></> },
-    { header: 'Deskripsi', cell: (row) => row.description },
+    { header: 'Keterangan', cell: (row) => row.description },
     { header: 'Debit', align: 'right', className: 'mono', cell: (row) => money(row.debit) },
     { header: 'Kredit', align: 'right', className: 'mono', cell: (row) => money(row.credit) },
     { header: 'Saldo', align: 'right', className: 'mono', cell: (row) => money(row.balance) },
@@ -64,24 +67,22 @@ export function LedgerPage() {
   return (
     <section>
       <PageHeader
-        eyebrow="GENERAL LEDGER"
         title="Buku besar"
-        description="Pergerakan akun dari jurnal yang diposting. Pasangan jurnal yang dibatalkan pada tanggal yang sama disembunyikan secara bawaan; riwayat tetap tersimpan."
-        action={<div className="date-filter">
-          <input aria-label="Tanggal awal" type="date" value={start} onChange={(event) => setStart(event.target.value)} />
-          <input aria-label="Tanggal akhir" type="date" value={end} onChange={(event) => setEnd(event.target.value)} />
-          <Button variant="secondary" onClick={() => void load()}>Terapkan</Button>
-          <Button icon="download" onClick={() => void downloadExport('ledger', start, end, !showCancelled)}>CSV</Button>
-        </div>}
+        description="Semua mutasi yang sudah diposting. Pilih satu akun untuk melihat saldo akhirnya."
+        action={<Button variant="secondary" icon="download" onClick={() => void downloadExport('ledger', start, end, !showCancelled)}>Unduh CSV</Button>}
       />
 
       <TablePanel
-        title="Pergerakan akun"
-        description={`Periode ${start} sampai ${end}.`}
+        title="Mutasi akun"
+        description={`${formatDate(start)} sampai ${formatDate(end)}`}
         badge={`${visible.length} baris`}
-        badgeTone="info"
         className="!mt-0"
-        toolbar={<div className="flex flex-wrap items-center gap-3"><div className="min-w-[260px]"><LookupField label="Akun" value={accountId} onChange={setAccountId} placeholder="Semua akun" options={accounts.map((account) => ({ value: account.id, label: `${account.code} · ${account.name}` }))} /></div><SearchInput value={search} onChange={setSearch} placeholder="Cari nomor jurnal, akun, atau deskripsi…" /><CancelledJournalFilter checked={showCancelled} onChange={setShowCancelled} /></div>}
+        toolbar={<>
+          <DateRange start={start} end={end} onStart={setStart} onEnd={setEnd} />
+          <LookupField hideLabel label="Akun" value={accountId} onChange={setAccountId} placeholder="Semua akun" options={accounts.map((account) => ({ value: account.id, label: `${account.code} · ${account.name}` }))} />
+          <SearchInput value={search} onChange={setSearch} placeholder="Cari jurnal, akun, atau keterangan" />
+          <CancelledJournalFilter checked={showCancelled} onChange={setShowCancelled} />
+        </>}
       >
         <DataTable
           search={false}
@@ -91,12 +92,12 @@ export function LedgerPage() {
           loading={loading}
           emptyIcon="ledger"
           footer={visible.length > 0 && <tfoot><tr>
-            <th colSpan={4}>{closing !== null ? 'Total & saldo akhir' : 'Total'}</th>
+            <th colSpan={4}>{closing !== null ? 'Total dan saldo akhir' : 'Total'}</th>
             <th className="number mono">{formatMoney(totalDebit, scale)}</th>
             <th className="number mono">{formatMoney(totalCredit, scale)}</th>
             <th className="number mono">{closing !== null ? money(closing) : '—'}</th>
           </tr></tfoot>}
-          empty={rows.length === 0 ? 'Belum ada pergerakan ledger pada periode ini.' : 'Tidak ada baris yang cocok dengan pencarian.'}
+          empty={error ? error : rows.length === 0 ? 'Tidak ada mutasi pada rentang tanggal ini.' : 'Tidak ada baris yang cocok dengan pencarian.'}
         />
       </TablePanel>
     </section>

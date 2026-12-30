@@ -12,8 +12,6 @@
 .sissi-landing h3{font-size:22px;font-weight:600;line-height:1.4;letter-spacing:-.5px}
 .sissi-landing svg{display:block;width:20px;height:20px;flex-shrink:0}
 .sissi-landing .landing-section{width:min(var(--width),calc(100% - var(--gutter)*2));margin-inline:auto;padding-block:104px}
-.sissi-landing .landing-kicker{display:flex;align-items:center;gap:10px;margin-bottom:24px;color:var(--deep);font-family:var(--font-mono);font-size:13px;font-weight:500;line-height:1.5;letter-spacing:.08em}
-.sissi-landing .landing-kicker>span{width:16px;height:2px;background:var(--orange)}
 .sissi-landing .landing-skip{position:fixed;top:-100px;left:24px;z-index:100;padding:12px 18px;background:var(--ink);color:white;border-radius:6px}
 .sissi-landing .landing-skip:focus{top:12px}
 .sissi-landing .landing-nav{position:sticky;top:0;z-index:50;background:#fbfaf8f5;border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
@@ -27,10 +25,8 @@
 .sissi-landing .landing-nav nav a:hover::after{transform:scaleX(1)}
 .sissi-landing .landing-nav-actions{display:flex;gap:24px;align-items:center}
 .sissi-landing .landing-link-button{border:0;background:none;padding:8px 0;font-size:15px;font-weight:500;color:var(--muted)}
-.sissi-landing .landing-button{display:inline-flex;align-items:center;justify-content:space-between;gap:28px;min-height:50px;padding:14px 20px;border:1px solid var(--orange);border-radius:7px;background:var(--orange);color:white;font-size:15px;font-weight:600;line-height:1.4;box-shadow:0 2px 0 #b84a1210;transition:background .2s,border-color .2s}
-.sissi-landing .landing-button:hover{background:#e3631f;border-color:#e3631f}
-.sissi-landing .landing-button .button-arrow{font-size:21px;line-height:1;transition:transform .25s}
-.sissi-landing .landing-button:hover .button-arrow{transform:translate(2px,-2px)}
+.sissi-landing .landing-button{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:14px 20px;border:1px solid var(--deep);border-radius:7px;background:var(--deep);color:white;font-size:15px;font-weight:600;line-height:1.4;box-shadow:0 2px 0 #b84a1210;transition:background .2s,border-color .2s}
+.sissi-landing .landing-button:hover{background:#9c3f0f;border-color:#9c3f0f}
 .sissi-landing .landing-button.secondary{background:transparent;border-color:#d3cec6;color:var(--ink);box-shadow:none}
 .sissi-landing .landing-button.secondary:hover{background:var(--sand);border-color:#b7b5ae}
 .sissi-landing .landing-button.compact{min-height:40px;padding:10px 15px;gap:20px;font-size:14px}
@@ -46,37 +42,26 @@
 .sissi-landing .landing-assurances>span{display:flex;align-items:center;gap:6px}
 .sissi-landing .landing-assurances svg{width:14px;height:14px;color:var(--deep)}
 .sissi-landing .landing-people{position:relative;isolation:isolate;display:flex;align-items:flex-end;justify-content:center;height:574px;min-width:0;background:var(--charcoal);border:1px solid #394044;border-radius:var(--radius);overflow:hidden}
-.sissi-landing .hero-visual-grid{position:absolute;inset:0;z-index:0;background-image:linear-gradient(#ffffff05 1px,transparent 1px),linear-gradient(90deg,#ffffff05 1px,transparent 1px);background-size:44px 44px}
-.sissi-landing .hero-visual-grid::after{content:'';position:absolute;inset:18%;border:1px solid #ffffff0c;border-radius:50%}
 .sissi-landing .sissi-scene{position:absolute;inset:24px -28px 50px;z-index:1;pointer-events:none}
 .sissi-landing .sissi-scene canvas{display:block;width:100%;height:100%}
-.sissi-landing .hero-visual-heading{position:absolute;top:24px;left:26px;right:26px;z-index:4;display:flex;align-items:center;gap:8px;color:#d1d5d7;font:11px var(--font-mono);letter-spacing:.08em}
-.sissi-landing .hero-visual-heading>span:last-child{margin-left:auto;color:#838d92}
-.sissi-landing .status-dot{display:block;width:5px;height:5px;border-radius:50%;background:var(--orange)}
 .sissi-landing .landing-people>img{position:relative;z-index:2;width:100%;height:510px;object-fit:contain;object-position:center bottom;margin-bottom:38px;transform-origin:50% 80%}
 .sissi-landing .landing-people figcaption{position:absolute;left:24px;right:24px;bottom:72px;z-index:3;display:flex;align-items:center;gap:12px;border:1px solid #ffffff20;border-radius:8px;padding:16px 18px;background:#222a2eeb;color:#f4f2ee;font-size:15px;backdrop-filter:blur(8px)}
 .sissi-landing .landing-people figcaption>svg:first-child{color:var(--orange);width:26px;height:26px}
 .sissi-landing .landing-people figcaption>svg:last-child{margin-left:auto;width:18px;height:18px;color:#fcd9bd}
 .sissi-landing .landing-people figcaption small{display:block;margin-top:3px;color:#a9b1b6;font-size:13px}
-.sissi-landing .hero-visual-footer{position:absolute;bottom:0;left:0;right:0;height:48px;z-index:4;display:flex;align-items:center;justify-content:center;gap:20px;background:#202629;border-top:1px solid #ffffff12;color:#a9b1b6;font:11px var(--font-mono);letter-spacing:.1em}
-.sissi-landing .hero-visual-footer i{font-size:17px;color:var(--orange);font-style:normal}
-.sissi-landing .visual-corner{position:absolute;z-index:4;width:14px;height:14px;pointer-events:none;border-color:#f1702c66;border-style:solid}
-.sissi-landing .visual-corner.top-left{left:12px;top:12px;border-width:1px 0 0 1px}
-.sissi-landing .visual-corner.bottom-right{bottom:60px;right:12px;border-width:0 1px 1px 0}
-.sissi-landing .hero-bottom{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:22px 0;color:#8a8f93;font:12px var(--font-mono);letter-spacing:.06em}
-.sissi-landing .hero-bottom>a{display:flex;align-items:center;gap:14px;color:var(--muted)}
-.sissi-landing .hero-bottom>a>span{color:var(--deep);font-size:21px}
+.sissi-landing .hero-bottom{grid-column:1/-1;display:flex;border-top:1px solid var(--line);padding:22px 0;font-size:15px;font-weight:500}
+.sissi-landing .hero-bottom>a{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.sissi-landing .hero-bottom svg{width:18px;height:18px;color:var(--deep)}
 .sissi-landing .velocity-strip{overflow:hidden;border-block:1px solid var(--line);padding:24px 0;background:var(--sand);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
 .sissi-landing .velocity-track{display:flex;width:max-content}
 .sissi-landing .velocity-group{display:flex;align-items:center;flex-shrink:0}
 .sissi-landing .velocity-group>span{display:flex;align-items:center;gap:36px;padding-right:36px;font-size:24px;font-weight:500;letter-spacing:-1px;white-space:nowrap;color:#656a6e}
-.sissi-landing .velocity-group i{color:var(--orange);font-style:normal;font-size:22px}
+.sissi-landing .velocity-group i{width:6px;height:6px;border-radius:50%;background:var(--orange)}
 .sissi-landing .velocity-strip.is-static .velocity-group[aria-hidden]{display:none}
 .sissi-landing .velocity-strip.is-static .velocity-track{width:auto;justify-content:center}
 .sissi-landing .velocity-strip.is-static .velocity-group{justify-content:center;flex-wrap:wrap;gap:12px}
 .sissi-landing .landing-partners{border-bottom:1px solid var(--line);background:var(--paper)}
 .sissi-landing .landing-partners-inner{width:min(var(--width),calc(100% - var(--gutter)*2));margin-inline:auto;padding-block:44px;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:48px}
-.sissi-landing .landing-partners-copy .landing-kicker{margin-bottom:10px}
 .sissi-landing .landing-partners-copy>p:last-child{max-width:480px;color:var(--muted);font-size:15px;line-height:1.75}
 .sissi-landing .landing-partner-showcase{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:16px}
 .sissi-landing .landing-partner-card{display:inline-flex;align-items:center;justify-content:center;padding:22px 32px;border:1px solid var(--line);border-radius:var(--radius);background:var(--sand);transition:border-color .2s,transform .2s}
@@ -92,8 +77,6 @@
 .sissi-landing .feature-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:30px}
 .sissi-landing .feature-icon{display:grid;place-items:center;width:38px;height:38px;background:#fdeee5;border:1px solid #f1702c18;border-radius:8px;color:var(--deep)}
 .sissi-landing .feature-icon svg{width:19px;height:19px}
-.sissi-landing .feature-number{color:#8a8f93;font:13px var(--font-mono)}
-.sissi-landing .landing-feature-grid article>small{color:var(--deep);font:12px var(--font-mono);letter-spacing:.09em}
 .sissi-landing .landing-feature-grid h3{min-height:64px;margin-top:12px;margin-bottom:14px;max-width:310px}
 .sissi-landing .landing-feature-grid p{color:var(--muted);font-size:15px;line-height:1.85;margin-bottom:26px}
 .sissi-landing ul{list-style:none;margin:0;padding:0}
@@ -102,30 +85,26 @@
 .sissi-landing .landing-feature-grid li svg{width:14px;height:14px;margin-top:2px;color:var(--deep)}
 .sissi-landing .landing-workflow{background:var(--charcoal);border-block:1px solid #394044;color:#f4f2ee}
 .sissi-landing .workflow-inner{display:grid;grid-template-columns:1fr 1.1fr;gap:80px}
-.sissi-landing .landing-workflow .landing-kicker{color:#fcd9bd}
 .sissi-landing .landing-workflow h2 em{color:var(--orange)}
 .sissi-landing .workflow-intro>p:last-child{max-width:360px;margin-top:24px;color:#a9b1b6;font-size:17px;line-height:1.85}
 .sissi-landing .workflow-steps{display:grid;gap:0}
 .sissi-landing .workflow-step{position:relative;display:grid;grid-template-columns:36px 1fr 16px;gap:18px;align-items:start;padding:28px 0;border-top:1px solid #ffffff20}
 .sissi-landing .workflow-steps>div:last-child .workflow-step{border-bottom:1px solid #ffffff20}
 .sissi-landing .workflow-step-number{padding-top:2px;color:var(--orange);font:14px var(--font-mono)}
-.sissi-landing .workflow-step-label{display:flex;align-items:center;gap:6px;margin-bottom:12px;color:#a9b1b6;font:11px var(--font-mono);letter-spacing:.07em}
-.sissi-landing .workflow-step-label svg{width:12px;height:12px}
 .sissi-landing .workflow-step h3{font-size:21px}
+.sissi-landing .workflow-step-icon{color:#a9b1b6}
 .sissi-landing .workflow-step p{margin-top:9px;max-width:370px;color:#a9b1b6;font-size:15px;line-height:1.8}
-.sissi-landing .workflow-step-arrow{color:#788389;font-size:21px}
 .sissi-landing .integration-section{display:grid;grid-template-columns:1fr 1.1fr;gap:80px;align-items:center}
-.sissi-landing .integration-copy>p:not(.landing-kicker){margin-top:24px;max-width:420px;color:var(--muted);font-size:17px;line-height:1.85}
+.sissi-landing .integration-copy>p{margin:16px 0 0;font-size:17px;line-height:1.65;color:var(--muted)}
 .sissi-landing .integration-copy ul{display:grid;gap:12px;margin-top:24px;font-size:15px;color:var(--muted)}
 .sissi-landing .integration-copy li{display:flex;align-items:center;gap:9px}
 .sissi-landing .integration-copy li svg{width:15px;height:15px;color:var(--deep)}
 .sissi-landing .integration-visual{padding:32px 40px;background:var(--sand);border:1px solid var(--line);border-radius:var(--radius)}
-.sissi-landing .integration-caption{margin-bottom:30px;color:#8a8f93;font:12px var(--font-mono);letter-spacing:.06em}
 .sissi-landing .integration-node{display:flex;align-items:center;gap:14px;padding:22px;border:1px solid var(--line);border-radius:8px;background:white}
 .sissi-landing .integration-node img{width:38px;height:38px;flex-shrink:0}
 .sissi-landing .integration-node strong{display:block;font-size:17px;font-weight:600;letter-spacing:-.3px}
 .sissi-landing .integration-node small{display:block;margin-top:4px;color:var(--muted);font-size:13px}
-.sissi-landing .integration-node>span{margin-left:auto;color:#8a8f93;font:12px var(--font-mono)}
+.sissi-landing .integration-node>span{margin-left:auto;color:#666c70;font:12px var(--font-mono)}
 .sissi-landing .integration-node.accounting{border-color:#f1702c45;background:#fdeee5}
 .sissi-landing .integration-connector{display:flex;justify-content:center;height:64px;align-items:center;position:relative;color:var(--deep)}
 .sissi-landing .integration-connector::before{content:'';position:absolute;top:0;bottom:0;border-left:1px dashed #d3cec6}
@@ -147,9 +126,7 @@
 .sissi-landing .pricing-trial-note small{display:block;margin-top:3px;color:var(--muted);font-size:14px}
 .sissi-landing .pricing-card{padding:36px 40px;border:1px solid #d3cec6;border-radius:var(--radius);background:white;box-shadow:0 8px 24px #1f232603}
 .sissi-landing .pricing-card-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.sissi-landing .pricing-card-head small{font:12px var(--font-mono);letter-spacing:.09em;color:var(--deep)}
-.sissi-landing .pricing-card-head h3{margin-top:9px;font-size:24px}
-.sissi-landing .pricing-card-head>span{font:11px var(--font-mono);padding:7px 9px;border:1px solid #f1702c33;border-radius:4px;background:#fdeee5;color:var(--deep);white-space:nowrap}
+.sissi-landing .pricing-card-head h3{font-size:24px}
 .sissi-landing .pricing-amount{display:flex;align-items:baseline;gap:8px;margin-top:30px}
 .sissi-landing .pricing-amount strong{font-size:48px;line-height:1.2;font-weight:600;letter-spacing:-2.5px}
 .sissi-landing .pricing-amount span{font-size:15px;color:var(--muted)}
@@ -158,7 +135,7 @@
 .sissi-landing .pricing-card li{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--muted)}
 .sissi-landing .pricing-card li svg{width:15px;height:15px;color:var(--deep)}
 .sissi-landing .pricing-card .landing-button{width:100%}
-.sissi-landing .pricing-card>small{display:block;text-align:center;margin-top:14px;font-size:12px;color:#8a8f93;line-height:1.7}
+.sissi-landing .pricing-card>small{display:block;text-align:center;margin-top:14px;font-size:12px;color:#666c70;line-height:1.7}
 .sissi-landing .landing-faq{display:grid;grid-template-columns:1fr 1.1fr;gap:80px;border-top:1px solid var(--line)}
 .sissi-landing .landing-faq>div:first-child>p:last-child{max-width:310px;margin-top:24px;color:var(--muted);font-size:17px;line-height:1.85}
 .sissi-landing .faq-item{border-bottom:1px solid var(--line)}
@@ -177,13 +154,13 @@
 .sissi-landing .landing-footer>a:last-child>span{color:var(--deep);margin-left:8px}
 @media(min-width:1440px){.sissi-landing .landing-hero{padding-top:72px}.sissi-landing .landing-people{height:590px}.sissi-landing .landing-people>img{height:526px}}
 @media(max-width:1100px){.sissi-landing{--gutter:28px}.sissi-landing .landing-hero{column-gap:36px}.sissi-landing .landing-hero h1{font-size:58px;letter-spacing:-2.8px}.sissi-landing .landing-people{height:550px}.sissi-landing .landing-people>img{height:486px}.sissi-landing .landing-nav nav{gap:22px}.sissi-landing .landing-nav-actions{gap:18px}.sissi-landing .workflow-inner,.sissi-landing .integration-section,.sissi-landing .security-inner,.sissi-landing .landing-pricing,.sissi-landing .landing-faq{gap:48px}.sissi-landing .landing-feature-grid article{padding:24px}.sissi-landing .landing-section-heading{gap:48px}}
-@media(max-width:1050px){.sissi-landing .landing-nav nav{display:none}.sissi-landing .landing-menu{display:grid;place-items:center;width:38px;height:38px;padding:8px;background:none;color:var(--ink);border:1px solid var(--line);border-radius:7px}.sissi-landing .landing-nav nav.is-open{display:flex;position:absolute;top:88px;left:0;right:0;flex-direction:column;align-items:stretch;gap:0;background:var(--paper);padding:12px var(--gutter) 20px;border-bottom:1px solid var(--line);box-shadow:0 12px 18px #1f232605}.sissi-landing .landing-nav nav.is-open a{padding:14px 0;border-bottom:1px solid var(--line)}.sissi-landing .landing-hero h1{font-size:50px}.sissi-landing .landing-people{height:508px}.sissi-landing .landing-people>img{height:444px}.sissi-landing .hero-visual-heading{font-size:11px;left:18px;right:18px}.sissi-landing .hero-visual-footer{gap:12px;font-size:11px}.sissi-landing .landing-people figcaption{left:16px;right:16px;padding:14px}.sissi-landing .landing-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sissi-landing .pricing-card{padding:30px}.sissi-landing .pricing-amount strong{font-size:40px}.sissi-landing .integration-visual{padding:28px}}
-@media(max-width:700px){.sissi-landing{--gutter:24px}.sissi-landing .landing-nav-inner{height:76px}.sissi-landing .landing-nav nav.is-open{top:76px}.sissi-landing .landing-nav-actions>.landing-button{display:none}.sissi-landing .landing-hero{grid-template-columns:1fr;gap:36px;padding-top:42px}.sissi-landing .landing-hero-copy{padding:0}.sissi-landing .landing-hero h1{font-size:clamp(46px,8vw,60px);letter-spacing:-2.6px}.sissi-landing .landing-hero h1 br:nth-of-type(2){display:none}.sissi-landing .landing-lead{font-size:17px;margin-top:22px;max-width:480px}.sissi-landing .landing-hero-actions{margin-top:26px}.sissi-landing .landing-people{width:100%;height:470px}.sissi-landing .landing-people>img{height:412px}.sissi-landing .hero-visual-heading{font-size:11px;left:22px;right:22px}.sissi-landing .hero-visual-footer{font-size:11px;gap:22px}.sissi-landing .hero-bottom{padding:18px 0;font-size:11px}.sissi-landing .hero-bottom>span{max-width:200px;line-height:1.8}.sissi-landing .landing-section{padding-block:68px}.sissi-landing h2{font-size:36px;letter-spacing:-1.4px}.sissi-landing .landing-section-heading{grid-template-columns:1fr;gap:22px;margin-bottom:32px}.sissi-landing .landing-kicker{font-size:12px;margin-bottom:20px}.sissi-landing .workflow-inner,.sissi-landing .integration-section,.sissi-landing .security-inner,.sissi-landing .landing-pricing,.sissi-landing .landing-faq{grid-template-columns:1fr;gap:36px}.sissi-landing .workflow-intro h2 br:nth-of-type(2){display:none}.sissi-landing .workflow-intro>p:last-child{max-width:480px}.sissi-landing .workflow-step{padding-block:24px}.sissi-landing .pricing-card{max-width:none;width:100%;padding:32px}.sissi-landing .pricing-amount strong{font-size:46px}.sissi-landing .cta-inner{display:grid;gap:28px}.sissi-landing .cta-inner>.landing-button{width:fit-content}.sissi-landing .landing-footer{display:grid;grid-template-columns:1fr auto;padding-block:28px;gap:22px}.sissi-landing .landing-footer p{grid-column:1/-1;grid-row:2;font-size:12px}.sissi-landing .velocity-strip{padding-block:20px}.sissi-landing .velocity-group>span{font-size:20px;gap:24px;padding-right:24px}.sissi-landing .velocity-group i{font-size:17px}}
-@media(max-width:420px){.sissi-landing{--gutter:20px}.sissi-landing .landing-brand{gap:10px;font-size:15px}.sissi-landing .landing-brand img{width:83px;height:27px}.sissi-landing .landing-brand>span{padding-left:10px}.sissi-landing .landing-nav-actions{gap:15px}.sissi-landing .landing-hero h1{font-size:44px;letter-spacing:-2.3px}.sissi-landing .landing-hero-actions{display:grid;grid-template-columns:1fr}.sissi-landing .landing-hero-actions>.landing-button{width:100%}.sissi-landing .landing-assurances{gap:8px 14px;font-size:12px}.sissi-landing .landing-people{height:430px}.sissi-landing .landing-people>img{height:374px}.sissi-landing .hero-visual-heading{font-size:11px;left:18px;right:18px}.sissi-landing .hero-visual-footer{font-size:11px;gap:18px}.sissi-landing .hero-bottom{font-size:11px;gap:16px}.sissi-landing .hero-bottom>span{max-width:160px}.sissi-landing .landing-feature-grid{grid-template-columns:1fr}.sissi-landing .landing-feature-grid h3{min-height:0;max-width:none}.sissi-landing .landing-feature-grid article{padding:26px}.sissi-landing .security-grid{gap:12px}.sissi-landing .security-grid article{padding:18px}.sissi-landing .security-grid h3{font-size:16px}.sissi-landing .integration-visual{padding:24px 20px}.sissi-landing .integration-node{padding:18px;gap:12px}.sissi-landing .integration-node strong{font-size:16px}.sissi-landing .pricing-card{padding:26px}.sissi-landing .pricing-amount strong{font-size:40px}.sissi-landing .pricing-card-head>span{font-size:11px;padding:6px}.sissi-landing .pricing-card li{font-size:14px}.sissi-landing .landing-footer{grid-template-columns:1fr}.sissi-landing .landing-footer p{grid-row:3}.sissi-landing .landing-footer>a:last-child{font-size:13px}.sissi-landing .cta-inner>.landing-button{width:100%}}
-@media(prefers-reduced-motion:reduce){.sissi-landing *{scroll-behavior:auto!important;transition:none!important}.sissi-landing .landing-button:hover .button-arrow{transform:none}}
+@media(max-width:1050px){.sissi-landing .landing-nav nav{display:none}.sissi-landing .landing-menu{display:grid;place-items:center;width:38px;height:38px;padding:8px;background:none;color:var(--ink);border:1px solid var(--line);border-radius:7px}.sissi-landing .landing-nav nav.is-open{display:flex;position:absolute;top:88px;left:0;right:0;flex-direction:column;align-items:stretch;gap:0;background:var(--paper);padding:12px var(--gutter) 20px;border-bottom:1px solid var(--line);box-shadow:0 12px 18px #1f232605}.sissi-landing .landing-nav nav.is-open a{padding:14px 0;border-bottom:1px solid var(--line)}.sissi-landing .landing-hero h1{font-size:50px}.sissi-landing .landing-people{height:508px}.sissi-landing .landing-people>img{height:444px}.sissi-landing .landing-people figcaption{left:16px;right:16px;padding:14px}.sissi-landing .landing-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sissi-landing .pricing-card{padding:30px}.sissi-landing .pricing-amount strong{font-size:40px}.sissi-landing .integration-visual{padding:28px}}
+@media(max-width:700px){.sissi-landing{--gutter:24px}.sissi-landing .landing-nav-inner{height:76px}.sissi-landing .landing-nav nav.is-open{top:76px}.sissi-landing .landing-nav-actions>.landing-button{display:none}.sissi-landing .landing-hero{grid-template-columns:1fr;gap:36px;padding-top:42px}.sissi-landing .landing-hero-copy{padding:0}.sissi-landing .landing-hero h1{font-size:clamp(46px,8vw,60px);letter-spacing:-2.6px}.sissi-landing .landing-hero h1 br:nth-of-type(2){display:none}.sissi-landing .landing-lead{font-size:17px;margin-top:22px;max-width:480px}.sissi-landing .landing-hero-actions{margin-top:26px}.sissi-landing .landing-people{width:100%;height:470px}.sissi-landing .landing-people>img{height:412px}.sissi-landing .hero-bottom{padding:18px 0;font-size:11px}.sissi-landing .hero-bottom>span{max-width:200px;line-height:1.8}.sissi-landing .landing-section{padding-block:68px}.sissi-landing h2{font-size:36px;letter-spacing:-1.4px}.sissi-landing .landing-section-heading{grid-template-columns:1fr;gap:22px;margin-bottom:32px}.sissi-landing .workflow-inner,.sissi-landing .integration-section,.sissi-landing .security-inner,.sissi-landing .landing-pricing,.sissi-landing .landing-faq{grid-template-columns:1fr;gap:36px}.sissi-landing .workflow-intro h2 br:nth-of-type(2){display:none}.sissi-landing .workflow-intro>p:last-child{max-width:480px}.sissi-landing .workflow-step{padding-block:24px}.sissi-landing .pricing-card{max-width:none;width:100%;padding:32px}.sissi-landing .pricing-amount strong{font-size:46px}.sissi-landing .cta-inner{display:grid;gap:28px}.sissi-landing .cta-inner>.landing-button{width:fit-content}.sissi-landing .landing-footer{display:grid;grid-template-columns:1fr auto;padding-block:28px;gap:22px}.sissi-landing .landing-footer p{grid-column:1/-1;grid-row:2;font-size:12px}.sissi-landing .velocity-strip{padding-block:20px}.sissi-landing .velocity-group>span{font-size:20px;gap:24px;padding-right:24px}.sissi-landing .velocity-group i{font-size:17px}}
+@media(max-width:420px){.sissi-landing{--gutter:20px}.sissi-landing .landing-brand{gap:10px;font-size:15px}.sissi-landing .landing-brand img{width:83px;height:27px}.sissi-landing .landing-brand>span{padding-left:10px}.sissi-landing .landing-nav-actions{gap:15px}.sissi-landing .landing-hero h1{font-size:44px;letter-spacing:-2.3px}.sissi-landing .landing-hero-actions{display:grid;grid-template-columns:1fr}.sissi-landing .landing-hero-actions>.landing-button{width:100%}.sissi-landing .landing-assurances{gap:8px 14px;font-size:12px}.sissi-landing .landing-people{height:430px}.sissi-landing .landing-people>img{height:374px}.sissi-landing .hero-bottom{font-size:11px;gap:16px}.sissi-landing .hero-bottom>span{max-width:160px}.sissi-landing .landing-feature-grid{grid-template-columns:1fr}.sissi-landing .landing-feature-grid h3{min-height:0;max-width:none}.sissi-landing .landing-feature-grid article{padding:26px}.sissi-landing .security-grid{gap:12px}.sissi-landing .security-grid article{padding:18px}.sissi-landing .security-grid h3{font-size:16px}.sissi-landing .integration-visual{padding:24px 20px}.sissi-landing .integration-node{padding:18px;gap:12px}.sissi-landing .integration-node strong{font-size:16px}.sissi-landing .pricing-card{padding:26px}.sissi-landing .pricing-amount strong{font-size:40px}.sissi-landing .pricing-card-head>span{font-size:11px;padding:6px}.sissi-landing .pricing-card li{font-size:14px}.sissi-landing .landing-footer{grid-template-columns:1fr}.sissi-landing .landing-footer p{grid-row:3}.sissi-landing .landing-footer>a:last-child{font-size:13px}.sissi-landing .cta-inner>.landing-button{width:100%}}
+@media(prefers-reduced-motion:reduce){.sissi-landing *{scroll-behavior:auto!important;transition:none!important}}
 /* Give tablet headlines the same intentional line breaks as mobile. */
 @media(min-width:701px) and (max-width:900px){.sissi-landing .landing-hero{grid-template-columns:1fr;gap:36px}.sissi-landing .landing-hero-copy{max-width:620px}.sissi-landing .landing-hero h1{font-size:60px;letter-spacing:-3px}.sissi-landing .landing-hero h1 br:nth-of-type(2){display:none}.sissi-landing .landing-people{height:510px}.sissi-landing .landing-people>img{height:452px}}
-@media(max-width:360px){.sissi-landing .landing-nav-inner{gap:12px}.sissi-landing .landing-nav-actions{gap:10px}.sissi-landing .landing-brand{font-size:14px}.sissi-landing .landing-hero h1{font-size:38px;letter-spacing:-2px}.sissi-landing .landing-kicker{font-size:11px}.sissi-landing .pricing-amount strong{font-size:34px}.sissi-landing .security-grid{grid-template-columns:1fr}}
+@media(max-width:360px){.sissi-landing .landing-nav-inner{gap:12px}.sissi-landing .landing-nav-actions{gap:10px}.sissi-landing .landing-brand{font-size:14px}.sissi-landing .landing-hero h1{font-size:38px;letter-spacing:-2px}.sissi-landing .pricing-amount strong{font-size:34px}.sissi-landing .security-grid{grid-template-columns:1fr}}
 
 .sissi-landing .landing-hero h1 em,.sissi-landing .workflow-intro h2 em{display:block}
 @media(max-width:900px){.sissi-landing .landing-hero h1 em{display:inline}}
@@ -196,6 +173,6 @@
 .sissi-landing .landing-footer p,.sissi-landing .landing-footer>a:last-child{font-size:13px}
 .sissi-landing .integration-node strong{font-size:17px}
 .sissi-landing .integration-node small{font-size:14px}
-@media(max-width:700px){.sissi-landing .landing-assurances{font-size:12px}.sissi-landing .hero-visual-footer{gap:14px}.sissi-landing .landing-footer{grid-template-columns:1fr}.sissi-landing .landing-footer p{grid-row:3}}
-@media(max-width:420px){.sissi-landing .landing-brand{font-size:13px}.sissi-landing .landing-nav-inner{gap:12px}.sissi-landing .landing-nav-actions{gap:12px}.sissi-landing .landing-link-button{font-size:14px}.sissi-landing .security-grid{grid-template-columns:1fr}.sissi-landing .landing-feature-grid h3{min-height:0}.sissi-landing .hero-visual-footer{font-size:10px;gap:10px}.sissi-landing .landing-kicker{font-size:10px;letter-spacing:.03em}}
+@media(max-width:700px){.sissi-landing .landing-assurances{font-size:12px}.sissi-landing .landing-footer{grid-template-columns:1fr}.sissi-landing .landing-footer p{grid-row:3}}
+@media(max-width:420px){.sissi-landing .landing-brand{font-size:13px}.sissi-landing .landing-nav-inner{gap:12px}.sissi-landing .landing-nav-actions{gap:12px}.sissi-landing .landing-link-button{font-size:14px}.sissi-landing .security-grid{grid-template-columns:1fr}.sissi-landing .landing-feature-grid h3{min-height:0}}
 @media(max-width:360px){.sissi-landing .landing-brand img{width:76px}.sissi-landing .landing-brand{font-size:12px}.sissi-landing .landing-nav-actions{gap:8px}}

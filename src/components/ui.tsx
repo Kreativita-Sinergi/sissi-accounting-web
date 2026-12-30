@@ -24,12 +24,12 @@ export function Badge({ tone = 'neutral', className, ...props }: HTMLAttributes<
   return <span className={cx('inline-flex min-h-6 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold', tones[tone], className)} {...props} />
 }
 
-export function PageHeader({ eyebrow, title, description, action, compact = true }: { eyebrow?: string; title: string; description: string; action?: ReactNode; compact?: boolean }) {
-  return <header className={cx('mb-4 flex justify-between gap-6 max-sm:grid max-sm:gap-3.5', compact ? 'items-end' : 'items-start')}><div>{eyebrow && <p className="m-0 text-[10px] font-bold tracking-[.16em] text-[color:var(--accent)] uppercase">{eyebrow}</p>}<h1 className={cx('mt-0.5 mb-1 max-w-4xl font-bold leading-tight tracking-tight text-slate-950', compact ? 'text-lg' : 'text-xl')}>{title}</h1><p className="m-0 max-w-3xl text-[12px] leading-relaxed text-[color:var(--fg-muted)]">{description}</p></div>{action}</header>
+export function PageHeader({ title, description, action, compact = true }: { title: string; description: string; action?: ReactNode; compact?: boolean }) {
+  return <header className={cx('mb-4 flex justify-between gap-6 max-sm:grid max-sm:gap-3.5 max-sm:[&>span]:justify-self-start', compact ? 'items-end' : 'items-start')}><div><h1 className={cx('mt-0.5 mb-1 max-w-4xl font-bold leading-tight text-slate-950', compact ? 'text-xl' : 'text-2xl')}>{title}</h1><p className="m-0 max-w-3xl text-[13px] leading-relaxed text-[color:var(--fg-muted)]">{description}</p></div>{action}</header>
 }
 
 export function EmptyState({ children, icon = 'empty' }: { children: ReactNode; icon?: IconName }) {
-  return <div className="grid min-h-36 place-items-center p-9 text-center text-xs text-slate-400"><div><Icon name={icon} className="mx-auto mb-2 size-6" />{children}</div></div>
+  return <div className="grid min-h-36 place-items-center p-9 text-center text-[13px] text-slate-500"><div><Icon name={icon} className="mx-auto mb-2 size-6" />{children}</div></div>
 }
 
 /** Teks isian uang Indonesia ("1.250.000,5") menjadi angka polos untuk API ("1250000.5"). */

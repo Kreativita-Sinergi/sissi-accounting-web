@@ -7,8 +7,8 @@ import type { AccessRule, OrganizationMember, OrganizationRole } from '../types/
 
 const actions = [
   { key: 'can_create', label: 'Tambah' },
-  { key: 'can_read', label: 'Baca' },
-  { key: 'can_update', label: 'Edit' },
+  { key: 'can_read', label: 'Lihat' },
+  { key: 'can_update', label: 'Ubah' },
   { key: 'can_delete', label: 'Hapus' },
 ] as const
 
@@ -20,9 +20,9 @@ const resources = Array.from(new Set([...allTiles.flatMap((tile) => [tile.view, 
   .sort((left, right) => left.localeCompare(right))
 const resourceLabels: Record<string, string> = {
   approvals: 'Persetujuan', assets: 'Aset tetap', bank: 'Kas & bank',
-  budgets: 'Anggaran', coa: 'Akun perkiraan', contacts: 'Kontak', dimensions: 'Proyek & dimensi',
-  documents: 'Dokumen', expenses: 'Biaya', fx: 'Mata uang', inventory: 'Persediaan', journal: 'Jurnal',
-  localization: 'Pajak', manufacturing: 'Manufaktur', payables: 'Utang', payroll: 'Penggajian',
+  budgets: 'Anggaran', coa: 'Daftar akun', contacts: 'Pelanggan & pemasok', dimensions: 'Proyek & departemen',
+  documents: 'Dokumen jual beli', expenses: 'Beban', fx: 'Mata uang', inventory: 'Persediaan', journal: 'Jurnal',
+  localization: 'Identitas pajak', manufacturing: 'Produksi', payables: 'Utang', payroll: 'Penggajian',
   period: 'Tutup buku', purchases: 'Pembelian', receivables: 'Piutang', reports: 'Laporan', settings: 'Pengaturan', tax: 'Pajak',
 }
 
@@ -109,42 +109,38 @@ export function AccessPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   return <section>
-    {embedded ? <div className="mb-4"><h3>Hak akses setiap peran</h3><p>Pilih peran, lalu nyalakan atau matikan izin per modul. Hanya baca mematikan izin tambah, ubah, dan hapus pada seluruh modul. Aturan khusus akun tetap menggantikan aturan peran.</p></div> : <PageHeader eyebrow="OWNER" title="Akses CRUD" description="Atur hak tambah, baca, edit, dan hapus untuk setiap peran atau akun. Semua akses aktif secara bawaan. Aturan akun menggantikan aturan perannya." />}
-    <div className="panel form-panel mb-4 flex flex-wrap items-end gap-3">
+    {embedded ? <div className="mb-4"><h3>Hak akses setiap peran</h3><p>Pilih peran, lalu nyalakan atau matikan izinnya di setiap modul.</p></div> : <PageHeader title="Hak akses" description="Tentukan apa yang boleh dilihat dan diubah setiap peran. Aturan untuk satu orang mengalahkan aturan perannya." />}
+    <div className="panel form-panel access-bar">
       {!embedded && <label>Atur untuk
         <select disabled={loading || Boolean(busy)} value={subjectType} onChange={(event) => {
           const type = event.target.value as AccessRule['subject_type']
           setSubjectType(type); setSubjectId(type === 'ROLE' ? roles[0]?.code ?? '' : members[0]?.user_id ?? '')
-        }}><option value="ROLE">Peran</option><option value="USER">Akun</option></select>
+        }}><option value="ROLE">Peran</option><option value="USER">Satu orang</option></select>
       </label>}
-      <label>{subjectType === 'ROLE' ? 'Peran' : 'Akun'}
+      <label>{subjectType === 'ROLE' ? 'Peran' : 'Orang'}
         <select disabled={loading || Boolean(busy)} value={subjectId} onChange={(event) => setSubjectId(event.target.value)}>
           {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
         </select>
       </label>
-      <span role="status"><Badge tone="info">{loading ? 'Memuat izin…' : busy ? 'Menyimpan izin…' : 'Perubahan tersimpan otomatis'}</Badge></span>
       {subjectType === 'ROLE' && <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" disabled={loading || Boolean(busy) || !subjectId} onClick={() => void setRoleMode(true)}>Hanya baca</Button>
-        <Button type="button" variant="secondary" disabled={loading || Boolean(busy) || !subjectId} onClick={() => void setRoleMode(false)}>Aktifkan semua izin</Button>
+        <Button type="button" variant="secondary" disabled={loading || Boolean(busy) || !subjectId} onClick={() => void setRoleMode(true)}>Hanya lihat</Button>
+        <Button type="button" variant="secondary" disabled={loading || Boolean(busy) || !subjectId} onClick={() => void setRoleMode(false)}>Izinkan semua</Button>
       </div>}
+      <span role="status"><Badge>{loading ? 'Memuat izin…' : busy ? 'Menyimpan izin…' : 'Perubahan tersimpan otomatis'}</Badge></span>
     </div>
-    {subjectType === 'ROLE' && !loading && subjectId && <p className="mb-3">{resources.every((resource) => {
-      const rule = effectiveRule(resource)
-      return rule.can_read && !rule.can_create && !rule.can_update && !rule.can_delete
-    }) ? 'Peran ini hanya dapat membaca data.' : 'Peran ini menggunakan izin sesuai pengaturan di bawah.'}</p>}
     {error && <p role="alert" className="mb-3 text-red-700">{error}</p>}
     <div className="panel overflow-x-auto">
       <table className="w-full">
-        <thead><tr><th>Modul</th>{actions.map((action) => <th key={action.key} className="text-center">{action.label}</th>)}<th>Sumber</th></tr></thead>
+        <thead><tr><th>Modul</th>{actions.map((action) => <th key={action.key} className="text-center">{action.label}</th>)}<th>Asal aturan</th></tr></thead>
         <tbody>{resources.map((resource) => {
           const rule = effectiveRule(resource)
           const own = findRule(subjectType, subjectId, resource)
           return <tr key={resource}>
-            <td><strong>{resourceLabels[resource] ?? resource}</strong><small className="block mono">{resource}</small></td>
+            <td><strong>{resourceLabels[resource] ?? resource}</strong></td>
             {actions.map((action) => <td key={action.key} className="text-center">
               <input type="checkbox" role="switch" aria-label={`${action.label} ${resourceLabels[resource] ?? resource}`} checked={rule[action.key]} disabled={loading || !subjectId || Boolean(busy)} onChange={(event) => void change(resource, action.key, event.target.checked)} />
             </td>)}
-            <td><small>{own ? 'Khusus ' + (subjectType === 'ROLE' ? 'peran' : 'akun') : subjectType === 'USER' ? 'Mengikuti peran' : 'Bawaan aktif'}</small></td>
+            <td><small>{own ? subjectType === 'ROLE' ? 'Diatur sendiri' : 'Khusus orang ini' : subjectType === 'USER' ? 'Mengikuti peran' : 'Bawaan'}</small></td>
           </tr>
         })}</tbody>
       </table>

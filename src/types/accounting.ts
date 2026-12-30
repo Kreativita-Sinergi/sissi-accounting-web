@@ -58,7 +58,17 @@ export interface TrialBalance {
   balanced: boolean
 }
 
+/** Satu akun di laba rugi atau neraca. */
+export interface StatementRow {
+  account_id: string
+  account_code: string
+  account_name: string
+  account_type: string
+  amount: string
+}
+
 export interface ProfitLoss {
+  rows: StatementRow[]
   revenue: string
   cost_of_goods_sold: string
   gross_profit: string
@@ -69,10 +79,12 @@ export interface ProfitLoss {
 }
 
 export interface BalanceSheet {
+  rows: StatementRow[]
   total_assets: string
   total_liabilities: string
   total_equity: string
   current_earnings: string
+  equity_with_earnings: string
   liabilities_and_equity: string
   balanced: boolean
 }
