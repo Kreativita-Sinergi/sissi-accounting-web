@@ -22,6 +22,9 @@ Butuh `sissi-accounting-service` 0.2.0. Deploy service dan migrasinya lebih dulu
 - PPN ikut terbawa saat faktur atau retur dibuat dari dokumen lain.
 - Nomor pengukuhan PKP benar-benar opsional.
 
+### Keamanan
+- axios, vite, vitest, eslint, dan paket turunannya diperbarui. `npm audit` bersih.
+
 ### Dihapus
 - Menu e-Faktur CTAS, Email Faktur Pajak, dan Kode Pajak yang belum pernah berfungsi.
 
